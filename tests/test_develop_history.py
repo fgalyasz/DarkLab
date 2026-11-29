@@ -7,7 +7,9 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PIL import Image
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtCore import QSize
+from PyQt6.QtGui import QImage
+from PyQt6.QtWidgets import QApplication, QLabel, QSizePolicy
 
 from src.catalog.database import create_catalog
 from src.catalog.file_hash import content_hash
@@ -19,6 +21,10 @@ from src.develop.history import (
 )
 from src.develop.tone_store import load_tone, save_tone
 from src.importing.originals import import_originals
+from src.ui.panels.develop_panel import _show_pixmap as show_develop_pixmap
+from src.ui.panels.library_browser_panel import (
+    LibraryBrowserPanel, _show_pixmap as show_library_pixmap,
+)
 
 APP = QApplication.instance() or QApplication([])
 BASE = import_settings()
@@ -35,6 +41,12 @@ def _catalog_with_photo() -> tuple[Path, Path]:
     catalog = create_catalog(folder / "shoot")
     import_originals(catalog, [original])
     return catalog, original
+
+
+def _close_widget(widget) -> None:
+    widget.close()
+    widget.deleteLater()
+    APP.processEvents()
 
 
 def _panel(catalog: Path):
@@ -237,6 +249,56 @@ class BeforeAfterTests(unittest.TestCase):
         self.panel.compare_button.setChecked(True)
         self.panel.history_widget.setCurrentRow(0)
         self.assertEqual(content_hash(self.original), before)
+
+
+def _shown_develop_panel(case: unittest.TestCase):
+    catalog, _original = _catalog_with_photo()
+    panel = _panel(catalog)
+    case.addCleanup(_close_widget, panel)
+    panel.resize(1200, 800)
+    panel.show()
+    APP.processEvents()
+    return panel
+
+
+def _shown_library_panel(case: unittest.TestCase) -> LibraryBrowserPanel:
+    _catalog, original = _catalog_with_photo()
+    panel = LibraryBrowserPanel()
+    case.addCleanup(_close_widget, panel)
+    panel.resize(1200, 800)
+    panel.show()
+    panel._set_navigator(QImage(str(original)))
+    APP.processEvents()
+    return panel
+
+
+class NavigatorSizeStabilityTests(unittest.TestCase):
+    def test_clicking_history_steps_keeps_develop_navigator_size_constant(self) -> None:
+        panel = _shown_develop_panel(self)
+        _edit(panel, "Exposure", 25)
+        APP.processEvents()
+        expected = (panel.navigator.size(), panel.navigator.pixmap().size())
+        for step in range(6):
+            panel.history_widget.setCurrentRow(step % 2)
+            APP.processEvents()
+            self.assertEqual((panel.navigator.size(), panel.navigator.pixmap().size()), expected)
+        self.assertTrue(panel.navigator.contentsRect().size().expandedTo(expected[1]) == panel.navigator.contentsRect().size())
+
+    def test_repainting_library_navigator_keeps_size_constant(self) -> None:
+        panel = _shown_library_panel(self)
+        expected = (panel.navigator.size(), panel.navigator.pixmap().size())
+        for value in (10, -10, 20, -20, 0):
+            panel.exposure_slider.setValue(value)
+            APP.processEvents()
+            self.assertEqual((panel.navigator.size(), panel.navigator.pixmap().size()), expected)
+        self.assertEqual(panel.navigator.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Ignored)
+
+    def test_null_image_or_tiny_target_uses_fallback_text(self) -> None:
+        label = QLabel()
+        show_develop_pixmap(label, QImage(), QSize(100, 100))
+        self.assertEqual(label.text(), "The file is offline or missing.")
+        show_library_pixmap(label, QImage(10, 10, QImage.Format.Format_RGB32), QSize(1, 1))
+        self.assertEqual(label.text(), "No photo selected")
 
 
 if __name__ == "__main__":

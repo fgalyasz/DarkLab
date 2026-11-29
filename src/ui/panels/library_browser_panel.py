@@ -160,7 +160,9 @@ class LibraryBrowserPanel(BasePanel):
     def _navigator_label(self) -> QLabel:
         label = QLabel("No photo selected")
         label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        label.setMinimumHeight(150)
+        label.setFixedHeight(150)
+        label.setMinimumWidth(0)
+        label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         label.setStyleSheet(
             "background-color: rgb(60, 60, 60); color: rgb(180, 180, 180);"
             " border: 1px solid rgb(24, 24, 24); margin: 6px;"
@@ -244,6 +246,7 @@ class LibraryBrowserPanel(BasePanel):
         self.grid_scroll = _scroll(self._build_grid())
         self.loupe = QLabel("Select a photo.")
         self.loupe.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.loupe.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.center_stack.addWidget(self.grid_scroll)
         self.center_stack.addWidget(self.loupe)
         return self.center_stack
@@ -626,10 +629,10 @@ class LibraryBrowserPanel(BasePanel):
 
     def _paint_previews(self) -> None:
         image = tone_image(self._navigator_image, self._exposure, self._contrast)
-        _show_pixmap(self.navigator, image, self.navigator.size())
+        _show_pixmap(self.navigator, image, self.navigator.contentsRect().size())
         self.histogram.set_image(image)
         if self._view == "loupe":
-            _show_pixmap(self.loupe, image, self.loupe.size())
+            _show_pixmap(self.loupe, image, self.loupe.contentsRect().size())
 
     def _fill_metadata(self, path: Path) -> None:
         _set_meta(self.meta_name, path.name)

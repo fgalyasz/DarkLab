@@ -6,7 +6,7 @@ import sqlite3
 from PyQt6.QtCore import QObject, Qt, QThreadPool, QTimer
 from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import (
-    QHBoxLayout, QLabel, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget, QCheckBox,
+    QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QSplitter, QVBoxLayout, QWidget, QCheckBox,
 )
 
 from src.ui.develop_info import read_exposure_text
@@ -93,7 +93,6 @@ class DevelopPanel(BasePanel):
     def _left_column(self) -> PanelColumn:
         column = PanelColumn()
         self.navigator = _navigator_preview("No photo")
-        self.navigator.setMinimumHeight(140)
         column.add_section(CollapsibleSection("Navigator", self.navigator, arrow_on_left=True))
         column.add_section(CollapsibleSection("Presets", presets_panel(self._controls), arrow_on_left=True, fill=True), 1)
         column.add_section(CollapsibleSection("Snapshots", _note("No snapshots"), expanded=False, arrow_on_left=True))
@@ -394,8 +393,8 @@ class DevelopPanel(BasePanel):
     def _paint_preview(self) -> None:
         image = self._source_image if self.compare_button.isChecked() else self._edited_image()
         self.histogram.set_image(image)
-        _show_pixmap(self.navigator, image, self.navigator.size())
-        _show_pixmap(self.preview, self._with_clipping(image), self.preview.size())
+        _show_pixmap(self.navigator, image, self.navigator.contentsRect().size())
+        _show_pixmap(self.preview, self._with_clipping(image), self.preview.contentsRect().size())
 
     def _with_clipping(self, image: QImage) -> QImage:
         return clipping_overlay(image) if self.clipping_button.isChecked() else image
@@ -441,6 +440,7 @@ def _save_timer() -> QTimer:
 def _empty_preview(text: str) -> QLabel:
     label = QLabel(text)
     label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
     label.setStyleSheet("background-color: rgb(51, 51, 51); color: rgb(184, 184, 184);")
     return label
 
@@ -448,6 +448,9 @@ def _empty_preview(text: str) -> QLabel:
 def _navigator_preview(text: str) -> QLabel:
     label = QLabel(text)
     label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    label.setFixedHeight(140)
+    label.setMinimumWidth(0)
+    label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
     label.setStyleSheet(
         "background-color: rgb(60, 60, 60); color: rgb(180, 180, 180);"
         " border: 1px solid rgb(24, 24, 24); margin: 6px;"
