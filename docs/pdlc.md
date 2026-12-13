@@ -23,7 +23,7 @@ This repo uses the BMad method as the AI-PDLC. Skills run locally in Cursor. The
 7. **Unit tests.** New domain logic at or above 95% line coverage. Positive and negative cases. No timing-sensitive asserts. `python -m unittest discover -s tests` must pass.
 8. **Review.** Load `bmad-code-review` (`.agents/skills/bmad-code-review/SKILL.md` here, or the same path in the TenPrintSoftware checkout). Review the diff against the story's acceptance criteria and the functional requirements it cites. Fix blockers before commit. A chore skips this step.
 9. **Changelog.** User-visible changes get an entry in `CHANGELOG.md`.
-10. **Commit and push.** One commit for the change after tests pass. Push `origin HEAD`. Close the stories and the epic when the epic's stories are done. Set those project items to `Done`.
+10. **Commit and push.** One commit for the change after tests pass. Push `origin HEAD`. Always wait for and verify the GitHub Actions CI run (`gh run watch --exit-status`) after every push. If any step fails, inspect `gh run view --log-failed` and fix it before closing issues or ending the turn. Close the stories and the epic when the epic's stories are done. Set those project items to `Done`.
 
 ## Do not
 

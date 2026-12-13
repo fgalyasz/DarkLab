@@ -1,0 +1,14 @@
+---
+description: Run the DarkLab product PDLC for every new feature and user-visible bugfix
+alwaysApply: true
+---
+
+# Product PDLC
+
+When the user asks for a **new feature** or a **user-visible bugfix**, follow `docs/pdlc.md` in full. Do not wait for them to list PRD, epic, GitHub Project, tests, build, or push.
+
+Chores (typo, process-only, no behavior change) skip PRD, GitHub epic, project items, DMG, and website copy.
+
+After every push, wait for and verify the GitHub Actions CI run (`gh run watch --exit-status`). If any step fails, inspect `gh run view --log-failed` and fix it before closing issues or ending the turn.
+
+Chat is Hungarian. Code, PRDs, GitHub, and commits are English.
