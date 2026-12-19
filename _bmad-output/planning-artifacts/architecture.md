@@ -132,7 +132,7 @@ All AI correction features (`src/ai/semantic_masks.py`, `src/ai/scene_corrector.
 ### ADR-16 — Model Tier & Cost-Effective Implementation Architecture
 
 - **Frontier Planning Model for PRDs, Architecture, and Documentation:** All PRDs, architecture revisions, epic/story definitions, and technical specifications must be authored with the best available frontier reasoning/planning model to ensure exhaustive edge-case coverage and zero architectural ambiguity.
-- **Cost-Effective Model Optimization for Development:** Every Story ticket must include a **Cost-Effective Implementation Blueprint** naming exact target files, function signatures (≤10 lines per function), settings/SQLite keys, and deterministic unit test files (`>=95%` coverage) so cost-effective coding models (`Composer 2.5 Fast`) can implement each story in a single pass.
+- **Cost-Effective Model Optimization for Development:** Every Story ticket must include a **Cost-Effective Implementation Blueprint** naming exact target files, function signatures (≤10 lines per function), settings/SQLite keys, and deterministic unit test files (`>=95%` coverage) so cost-effective coding models (`Gemini 4 Hydrogen` / `Orchestrator`) can implement each story in a single pass.
 
 ### ADR-17 — Community auto-update via GitHub Releases
 
