@@ -1,6 +1,7 @@
 import DarkLabCore
 import DarkLabPhotos
 import DarkLabRender
+import DarkLabTether
 import XCTest
 @testable import DarkLabMac
 
@@ -134,5 +135,44 @@ final class DarkLabMacTests: XCTestCase {
         await vm.ensureThumbnail(for: first)
         let cg = try XCTUnwrap(vm.thumbnails[first.id])
         XCTAssertGreaterThanOrEqual(max(cg.width, cg.height), 400)
+    }
+
+    func testTetherMockPortraitAndExposureControls() async {
+        let vm = TetherViewModel()
+        vm.startMockProCamera()
+        await Task.yield()
+        await Task.yield()
+        XCTAssertEqual(vm.sourceKind, .mockSimulator)
+        XCTAssertNotNil(vm.livePreviewCG)
+
+        vm.stepEV(delta: 2)
+        XCTAssertEqual(vm.settings.evBiasThirds, 2)
+
+        vm.updateSettings {
+            $0.format = .proRAW
+            $0.portrait.isEnabled = true
+        }
+        XCTAssertEqual(vm.settings.format, .heif)
+        vm.stepPortraitAperture(delta: -1)
+        XCTAssertEqual(vm.settings.portrait.simulatedAperture, 1.8, accuracy: 0.01)
+        vm.stopAll()
+    }
+
+    func testTetherMockCaptureAddsFilmstripShot() async {
+        let vm = TetherViewModel()
+        vm.startMockProCamera()
+        vm.triggerCapture()
+        try? await Task.sleep(for: .milliseconds(250))
+        XCTAssertFalse(vm.capturedShots.isEmpty)
+        XCTAssertTrue(vm.capturedShots[0].reviewURL.path.contains("DarkLabTetherReview"))
+        vm.stopAll()
+    }
+
+    func testFocusPeakingAndZebraProduceOverlay() throws {
+        let mock = MockTetherCamera()
+        let (_, data) = mock.capture(request: TetherCaptureRequest())
+        let ci = try XCTUnwrap(CIImage(data: data))
+        let out = FocusPeakingRenderer.renderOverlay(on: ci, focusPeaking: true, peakingColor: .red, zebraHighlights: true)
+        XCTAssertEqual(out.extent.size, ci.extent.size)
     }
 }

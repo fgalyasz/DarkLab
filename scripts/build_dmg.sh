@@ -79,6 +79,14 @@ cat > "${app}/Contents/Info.plist" <<EOF
   <string>DarkLab reads your Apple Photos library so you can browse, cull, edit, and save photos back non-destructively.</string>
   <key>NSPhotoLibraryAddUsageDescription</key>
   <string>DarkLab saves your non-destructive edits and albums back to Apple Photos.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>DarkLab discovers and connects to your iPhone over USB-C and Wi-Fi for live tethering.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_darklab-tether._tcp</string>
+  </array>
+  <key>NSCameraUsageDescription</key>
+  <string>DarkLab uses Continuity Camera for fallback tethered live preview when no iOS companion is paired.</string>
 </dict>
 </plist>
 EOF

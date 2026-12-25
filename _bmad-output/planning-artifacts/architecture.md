@@ -62,3 +62,15 @@ Existing Python/PyQt6 code stays intact during the planning PR so CI stays green
 
 ### ADR-211 — Cost-Effective Implementation Blueprint Standard
 Every Story ticket specifies exact Swift file paths, protocol/struct/function signatures (≤10 lines per function, Swift 6 `Sendable`), `EditRecipe`/SQLite keys, and deterministic unit tests (`>= 95%` line coverage) so cost-effective coding models can implement each slice in a single pass.
+
+### ADR-212 — Shared `DarkLabTether` Swift Package (`macOS 15+` & `iOS 18+`)
+Tethering wire framing (`DLT1`), Bonjour/Network.framework transport (`_darklab-tether._tcp`), 1/3-stop photographic stop tables, exposure solver, capability/settings validation, coordinate mapping, and connection state machine live in `Packages/DarkLabTether` with zero UIKit/AppKit/SwiftUI/PhotoKit dependencies and `>= 95%` deterministic unit test coverage.
+
+### ADR-213 — Native `Apps/DarkLabTetherIOS` Companion App & Continuity Fallback
+Full iPhone sensor control (48 MP, ProRAW, multi-lens, tap-to-focus, manual ISO/shutter/WB, Portrait depth) runs in `Apps/DarkLabTetherIOS` (`DarkLabTetherIOS.xcodeproj` with `CODE_SIGN_STYLE = Automatic` for free Personal Team USB sideloading). `Apps/DarkLabMac` also provides Continuity Camera (`AVCaptureSession`) preview fallback and a deterministic `MockTetherCamera` simulator.
+
+### ADR-214 — 1/3-Stop Photographic Exposure Engine (`P/S/ISO/M`) & Portrait Mode
+`ExposureStopTables` + `ExposureSolver` implement standard 1/3-stop shutter (`1/8000`..`1"`), ISO (`50..3200`), EV (`-3.0..+3.0`), and simulated Portrait aperture (`f/1.4..f/16`) controls. Portrait Mode uses `AVDepthData` + `AVPortraitEffectsMatte` + `CIDepthBlurEffect`, automatically coercing ProRAW/RAW to HEIF and restricting to depth-capable lenses.
+
+### ADR-215 — iPhone-First Apple Photos Save with Instant Quick Review & iCloud Auto-Link
+Default `.iPhoneApplePhotos` mode saves full-res assets directly on-device via `PHPhotoLibrary`, streams a `< 500 ms` Quick Review JPEG to Mac, and auto-links iCloud-synced `PHAsset`s via `PHPhotoLibraryChangeObserver` without duplication. `.macApplePhotosDirect` transfers full files over USB-C/Wi-Fi for offline shoots.

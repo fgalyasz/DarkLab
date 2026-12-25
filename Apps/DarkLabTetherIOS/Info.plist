@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>$(DEVELOPMENT_LANGUAGE)</string>
+  <key>CFBundleExecutable</key>
+  <string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key>
+  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>2.1.0</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>UILaunchScreen</key>
+  <dict/>
+  <key>NSCameraUsageDescription</key>
+  <string>DarkLab Tether controls your iPhone camera sensors, ProRAW capture, Portrait depth, and streams live preview to your Mac.</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>DarkLab Tether saves captured ProRAW, HEIF, and Portrait photos directly to your Apple Photos library.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key>
+  <string>DarkLab Tether adds tethered captures and albums directly to your Apple Photos library.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>DarkLab Tether communicates with DarkLab on your MacBook over USB-C and local Wi-Fi.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_darklab-tether._tcp</string>
+  </array>
+  <key>NSMotionUsageDescription</key>
+  <string>DarkLab Tether streams horizon level tilt telemetry to your MacBook viewfinder.</string>
+</dict>
+</plist>

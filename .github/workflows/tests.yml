@@ -17,4 +17,4 @@ jobs:
       - name: Show Swift version
         run: swift --version
       - name: Run Swift unit tests
-        run: swift test --parallel
+        run: swift test --parallel && swift test --package-path Packages/DarkLabTether --parallel

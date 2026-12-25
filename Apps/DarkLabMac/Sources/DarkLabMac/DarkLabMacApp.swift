@@ -2,6 +2,7 @@ import AppKit
 import DarkLabAI
 import DarkLabCore
 import DarkLabRender
+import DarkLabTether
 import Metal
 import SwiftUI
 
@@ -9,6 +10,7 @@ import SwiftUI
 struct DarkLabMacApp: App {
     @State private var vm = StudioViewModel()
     @State private var updateVM = UpdateViewModel()
+    @State private var tetherVM = TetherViewModel()
 
     init() {
         if CommandLine.arguments.contains("--smoke-verify") {
@@ -17,11 +19,23 @@ struct DarkLabMacApp: App {
             print("DARKLAB_SMOKE_OK metal=\(dev) demoCount=\(demo.count)")
             exit(0)
         }
+        if CommandLine.arguments.contains("--tether-verify") {
+            Self.runTetherVerify()
+            exit(0)
+        }
         if let idx = CommandLine.arguments.firstIndex(of: "--render-verify"),
            idx + 1 < CommandLine.arguments.count {
             Self.runRenderVerify(outDir: URL(fileURLWithPath: CommandLine.arguments[idx + 1]))
             exit(0)
         }
+    }
+
+    private static func runTetherVerify() {
+        let mock = MockTetherCamera()
+        mock.apply(settings: CameraSettings(exposureMode: .shutterPriority, shutterSeconds: 1.0 / 250.0, portrait: PortraitSettings(isEnabled: true, simulatedAperture: 1.8)))
+        let (res, jpeg) = mock.capture(request: TetherCaptureRequest())
+        guard !jpeg.isEmpty, res.format == .heif else { exit(1) }
+        print("TETHER_VERIFY_OK file=\(res.filename) format=\(res.format.rawValue) bytes=\(jpeg.count)")
     }
 
     private static func runRenderVerify(outDir: URL) {
@@ -46,11 +60,25 @@ struct DarkLabMacApp: App {
 
     var body: some Scene {
         WindowGroup("DarkLab") {
-            StudioRootView(vm: vm, updateVM: updateVM)
+            StudioRootView(vm: vm, updateVM: updateVM, tetherVM: tetherVM)
                 .preferredColorScheme(.dark)
                 .frame(minWidth: 1080, minHeight: 720)
         }
         .commands {
+            CommandMenu("Tether") {
+                Button("Shutter") { tetherVM.triggerCapture() }
+                    .keyboardShortcut(.space, modifiers: [])
+                    .disabled(vm.workspaceMode != .tether)
+                Button("Eye AF") { tetherVM.triggerEyeAF() }
+                    .keyboardShortcut("e", modifiers: [])
+                    .disabled(vm.workspaceMode != .tether)
+                Button("EV +1/3") { tetherVM.stepEV(delta: 1) }
+                    .keyboardShortcut("=", modifiers: [])
+                    .disabled(vm.workspaceMode != .tether)
+                Button("EV -1/3") { tetherVM.stepEV(delta: -1) }
+                    .keyboardShortcut("-", modifiers: [])
+                    .disabled(vm.workspaceMode != .tether)
+            }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {
                     Task { await updateVM.checkManually() }

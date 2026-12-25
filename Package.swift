@@ -12,6 +12,9 @@ let package = Package(
         .library(name: "DarkLabRelease", targets: ["DarkLabRelease"]),
         .executable(name: "DarkLab", targets: ["DarkLabMac"])
     ],
+    dependencies: [
+        .package(path: "Packages/DarkLabTether")
+    ],
     targets: [
         .target(
             name: "DarkLabCore",
@@ -69,7 +72,8 @@ let package = Package(
                 "DarkLabRender",
                 "DarkLabAI",
                 "DarkLabPhotos",
-                "DarkLabRelease"
+                "DarkLabRelease",
+                .product(name: "DarkLabTether", package: "DarkLabTether")
             ],
             path: "Apps/DarkLabMac/Sources/DarkLabMac"
         ),
@@ -81,7 +85,8 @@ let package = Package(
                 "DarkLabRender",
                 "DarkLabAI",
                 "DarkLabPhotos",
-                "DarkLabRelease"
+                "DarkLabRelease",
+                .product(name: "DarkLabTether", package: "DarkLabTether")
             ],
             path: "Apps/DarkLabMac/Tests/DarkLabMacTests"
         )

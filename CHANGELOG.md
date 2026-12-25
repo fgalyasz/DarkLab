@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0 - 2026-12-25
+
+- **iPhone Tethering Studio, Pro Camera Controls & Portrait Mode:**
+  - Added shared `DarkLabTether` Swift package (`macOS 15+` & `iOS 18+`) with `DLT1` binary framing, Bonjour/Network.framework USB-C & Wi-Fi transport (`_darklab-tether._tcp`), QR/6-digit PIN pairing, 1/3-stop photographic tables (`ShutterStopTable`, `ISOStopTable`, `EVStepTable`, `ApertureStopTable`), `ExposureSolver` (`P / S / ISO / M`), `CameraSettingsValidator`, `CoordinateMapper`, and `TetherSessionStateMachine`.
+  - Added `Tether` workspace mode to `DarkLabMac` with 30 fps live view canvas, click-to-focus & `Shift+Click` AE split, Vision **Eye AF (`E`)**, `200% / 400%` **Eye-Focus Loupe PIP**, GPU **Focus Peaking** & **Zebra**, composition grids, live gyro horizon level, live RGB histogram, DSLR/MILC viewfinder HUD + `-3..+3 EV` meter, dynamic camera inspector, `Single / 3s / 10s / AEB / Interval` shutter triggers, Continuity Camera fallback, and `Mock iPhone 16 Pro` simulator.
+  - Added `Apps/DarkLabTetherIOS` (`DarkLabTetherIOS.xcodeproj` with Personal Team automatic signing) providing full `AVFoundation` sensor control (ProRAW / HEIF / JPEG / RAW, 12 / 24 / 48 MP, multi-lens, `P / S / ISO / M`, Kelvin/Tint WB, Flash/Torch, **Portrait Mode** with `AVDepthData` + `AVPortraitEffectsMatte` + `f/1.4–f/16` `CIDepthBlurEffect`), Tripod Blackout mode, and direct `PHPhotoLibrary` Apple Photos saving with instant Quick Review JPEG & iCloud auto-link.
+
 ## 2.0.6 - 2026-12-25
 
 - **Highlight Dynamics & Bright Texture Preservation in AI Auto-Develop:**

@@ -3,10 +3,12 @@ import SwiftUI
 public struct StudioRootView: View {
     @Bindable var vm: StudioViewModel
     @Bindable var updateVM: UpdateViewModel
+    @Bindable var tetherVM: TetherViewModel
 
-    public init(vm: StudioViewModel, updateVM: UpdateViewModel) {
+    public init(vm: StudioViewModel, updateVM: UpdateViewModel, tetherVM: TetherViewModel = TetherViewModel()) {
         self.vm = vm
         self.updateVM = updateVM
+        self.tetherVM = tetherVM
     }
 
     public var body: some View {
@@ -26,6 +28,8 @@ public struct StudioRootView: View {
                 }
                 if vm.workspaceMode == .library {
                     LibraryGridView(vm: vm)
+                } else if vm.workspaceMode == .tether {
+                    TetherStudioView(studioVM: vm, tetherVM: tetherVM)
                 } else {
                     developStudioView
                 }
@@ -36,6 +40,7 @@ public struct StudioRootView: View {
                 Picker("Mode", selection: $vm.workspaceMode) {
                     Text("Photos").tag(StudioWorkspaceMode.library)
                     Text("Develop").tag(StudioWorkspaceMode.develop)
+                    Text("Tether").tag(StudioWorkspaceMode.tether)
                 }
                 .pickerStyle(.segmented)
             }
