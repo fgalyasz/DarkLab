@@ -1,0 +1,556 @@
+import Foundation
+
+public struct WhiteBalanceSettings: Codable, Equatable, Sendable {
+    public var temp: Double
+    public var tint: Double
+
+    public init(temp: Double = 5500, tint: Double = 0) {
+        self.temp = temp
+        self.tint = tint
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        temp = try c.decodeIfPresent(Double.self, forKey: .temp) ?? 5500
+        tint = try c.decodeIfPresent(Double.self, forKey: .tint) ?? 0
+    }
+}
+
+public struct ToneSettings: Codable, Equatable, Sendable {
+    public var exposure: Double
+    public var contrast: Double
+    public var highlights: Double
+    public var shadows: Double
+    public var whites: Double
+    public var blacks: Double
+
+    public init(
+        exposure: Double = 0,
+        contrast: Double = 0,
+        highlights: Double = 0,
+        shadows: Double = 0,
+        whites: Double = 0,
+        blacks: Double = 0
+    ) {
+        self.exposure = exposure
+        self.contrast = contrast
+        self.highlights = highlights
+        self.shadows = shadows
+        self.whites = whites
+        self.blacks = blacks
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        exposure = try c.decodeIfPresent(Double.self, forKey: .exposure) ?? 0
+        contrast = try c.decodeIfPresent(Double.self, forKey: .contrast) ?? 0
+        highlights = try c.decodeIfPresent(Double.self, forKey: .highlights) ?? 0
+        shadows = try c.decodeIfPresent(Double.self, forKey: .shadows) ?? 0
+        whites = try c.decodeIfPresent(Double.self, forKey: .whites) ?? 0
+        blacks = try c.decodeIfPresent(Double.self, forKey: .blacks) ?? 0
+    }
+}
+
+public struct PresenceSettings: Codable, Equatable, Sendable {
+    public var texture: Double
+    public var clarity: Double
+    public var dehaze: Double
+    public var vibrance: Double
+    public var saturation: Double
+
+    public init(
+        texture: Double = 0,
+        clarity: Double = 0,
+        dehaze: Double = 0,
+        vibrance: Double = 0,
+        saturation: Double = 0
+    ) {
+        self.texture = texture
+        self.clarity = clarity
+        self.dehaze = dehaze
+        self.vibrance = vibrance
+        self.saturation = saturation
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        texture = try c.decodeIfPresent(Double.self, forKey: .texture) ?? 0
+        clarity = try c.decodeIfPresent(Double.self, forKey: .clarity) ?? 0
+        dehaze = try c.decodeIfPresent(Double.self, forKey: .dehaze) ?? 0
+        vibrance = try c.decodeIfPresent(Double.self, forKey: .vibrance) ?? 0
+        saturation = try c.decodeIfPresent(Double.self, forKey: .saturation) ?? 0
+    }
+}
+
+public struct CurvePoint: Codable, Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+}
+
+public struct ToneCurveSettings: Codable, Equatable, Sendable {
+    public var shadowsLift: Double
+    public var darks: Double
+    public var lights: Double
+    public var highlightsLift: Double
+    public var rgbPoints: [CurvePoint]
+    public var redPoints: [CurvePoint]
+    public var greenPoints: [CurvePoint]
+    public var bluePoints: [CurvePoint]
+
+    public static let linearPoints = [CurvePoint(x: 0, y: 0), CurvePoint(x: 1, y: 1)]
+
+    public init(
+        shadowsLift: Double = 0,
+        darks: Double = 0,
+        lights: Double = 0,
+        highlightsLift: Double = 0,
+        rgbPoints: [CurvePoint] = ToneCurveSettings.linearPoints,
+        redPoints: [CurvePoint] = ToneCurveSettings.linearPoints,
+        greenPoints: [CurvePoint] = ToneCurveSettings.linearPoints,
+        bluePoints: [CurvePoint] = ToneCurveSettings.linearPoints
+    ) {
+        self.shadowsLift = shadowsLift
+        self.darks = darks
+        self.lights = lights
+        self.highlightsLift = highlightsLift
+        self.rgbPoints = rgbPoints
+        self.redPoints = redPoints
+        self.greenPoints = greenPoints
+        self.bluePoints = bluePoints
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        shadowsLift = try c.decodeIfPresent(Double.self, forKey: .shadowsLift) ?? 0
+        darks = try c.decodeIfPresent(Double.self, forKey: .darks) ?? 0
+        lights = try c.decodeIfPresent(Double.self, forKey: .lights) ?? 0
+        highlightsLift = try c.decodeIfPresent(Double.self, forKey: .highlightsLift) ?? 0
+        rgbPoints = try c.decodeIfPresent([CurvePoint].self, forKey: .rgbPoints) ?? Self.linearPoints
+        redPoints = try c.decodeIfPresent([CurvePoint].self, forKey: .redPoints) ?? Self.linearPoints
+        greenPoints = try c.decodeIfPresent([CurvePoint].self, forKey: .greenPoints) ?? Self.linearPoints
+        bluePoints = try c.decodeIfPresent([CurvePoint].self, forKey: .bluePoints) ?? Self.linearPoints
+    }
+}
+
+public struct HSLBand: Codable, Equatable, Sendable {
+    public var hue: Double
+    public var saturation: Double
+    public var luminance: Double
+
+    public init(hue: Double = 0, saturation: Double = 0, luminance: Double = 0) {
+        self.hue = hue
+        self.saturation = saturation
+        self.luminance = luminance
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        hue = try c.decodeIfPresent(Double.self, forKey: .hue) ?? 0
+        saturation = try c.decodeIfPresent(Double.self, forKey: .saturation) ?? 0
+        luminance = try c.decodeIfPresent(Double.self, forKey: .luminance) ?? 0
+    }
+}
+
+public struct HSLSettings: Codable, Equatable, Sendable {
+    public var red: HSLBand
+    public var orange: HSLBand
+    public var yellow: HSLBand
+    public var green: HSLBand
+    public var aqua: HSLBand
+    public var blue: HSLBand
+    public var purple: HSLBand
+    public var magenta: HSLBand
+
+    public init(
+        red: HSLBand = HSLBand(),
+        orange: HSLBand = HSLBand(),
+        yellow: HSLBand = HSLBand(),
+        green: HSLBand = HSLBand(),
+        aqua: HSLBand = HSLBand(),
+        blue: HSLBand = HSLBand(),
+        purple: HSLBand = HSLBand(),
+        magenta: HSLBand = HSLBand()
+    ) {
+        self.red = red
+        self.orange = orange
+        self.yellow = yellow
+        self.green = green
+        self.aqua = aqua
+        self.blue = blue
+        self.purple = purple
+        self.magenta = magenta
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        red = try c.decodeIfPresent(HSLBand.self, forKey: .red) ?? HSLBand()
+        orange = try c.decodeIfPresent(HSLBand.self, forKey: .orange) ?? HSLBand()
+        yellow = try c.decodeIfPresent(HSLBand.self, forKey: .yellow) ?? HSLBand()
+        green = try c.decodeIfPresent(HSLBand.self, forKey: .green) ?? HSLBand()
+        aqua = try c.decodeIfPresent(HSLBand.self, forKey: .aqua) ?? HSLBand()
+        blue = try c.decodeIfPresent(HSLBand.self, forKey: .blue) ?? HSLBand()
+        purple = try c.decodeIfPresent(HSLBand.self, forKey: .purple) ?? HSLBand()
+        magenta = try c.decodeIfPresent(HSLBand.self, forKey: .magenta) ?? HSLBand()
+    }
+}
+
+public struct ColorWheel: Codable, Equatable, Sendable {
+    public var hue: Double
+    public var saturation: Double
+    public var luminance: Double
+
+    public init(hue: Double = 0, saturation: Double = 0, luminance: Double = 0) {
+        self.hue = hue
+        self.saturation = saturation
+        self.luminance = luminance
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        hue = try c.decodeIfPresent(Double.self, forKey: .hue) ?? 0
+        saturation = try c.decodeIfPresent(Double.self, forKey: .saturation) ?? 0
+        luminance = try c.decodeIfPresent(Double.self, forKey: .luminance) ?? 0
+    }
+}
+
+public struct ColorGradingSettings: Codable, Equatable, Sendable {
+    public var shadows: ColorWheel
+    public var midtones: ColorWheel
+    public var highlights: ColorWheel
+    public var global: ColorWheel
+    public var balance: Double
+    public var blending: Double
+
+    public init(
+        shadows: ColorWheel = ColorWheel(),
+        midtones: ColorWheel = ColorWheel(),
+        highlights: ColorWheel = ColorWheel(),
+        global: ColorWheel = ColorWheel(),
+        balance: Double = 0,
+        blending: Double = 0.5
+    ) {
+        self.shadows = shadows
+        self.midtones = midtones
+        self.highlights = highlights
+        self.global = global
+        self.balance = balance
+        self.blending = blending
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        shadows = try c.decodeIfPresent(ColorWheel.self, forKey: .shadows) ?? ColorWheel()
+        midtones = try c.decodeIfPresent(ColorWheel.self, forKey: .midtones) ?? ColorWheel()
+        highlights = try c.decodeIfPresent(ColorWheel.self, forKey: .highlights) ?? ColorWheel()
+        global = try c.decodeIfPresent(ColorWheel.self, forKey: .global) ?? ColorWheel()
+        balance = try c.decodeIfPresent(Double.self, forKey: .balance) ?? 0
+        blending = try c.decodeIfPresent(Double.self, forKey: .blending) ?? 0.5
+    }
+}
+
+public struct DetailSettings: Codable, Equatable, Sendable {
+    public var sharpening: Double
+    public var luminanceNR: Double
+    public var colorNR: Double
+    public var deSmartphoneHalo: Double
+
+    public init(
+        sharpening: Double = 0,
+        luminanceNR: Double = 0,
+        colorNR: Double = 0,
+        deSmartphoneHalo: Double = 0
+    ) {
+        self.sharpening = sharpening
+        self.luminanceNR = luminanceNR
+        self.colorNR = colorNR
+        self.deSmartphoneHalo = deSmartphoneHalo
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sharpening = try c.decodeIfPresent(Double.self, forKey: .sharpening) ?? 0
+        luminanceNR = try c.decodeIfPresent(Double.self, forKey: .luminanceNR) ?? 0
+        colorNR = try c.decodeIfPresent(Double.self, forKey: .colorNR) ?? 0
+        deSmartphoneHalo = try c.decodeIfPresent(Double.self, forKey: .deSmartphoneHalo) ?? 0
+    }
+}
+
+public struct CropRect: Codable, Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    public static let full = CropRect(x: 0, y: 0, width: 1, height: 1)
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+}
+
+public enum AspectRatioPreset: String, Codable, Equatable, Sendable, CaseIterable {
+    case original
+    case ratio4x5 = "4:5"
+    case ratio3x2 = "3:2"
+    case ratio1x1 = "1:1"
+    case ratio16x9 = "16:9"
+    case ratio5x4 = "5:4"
+    case custom
+}
+
+public struct GeometrySettings: Codable, Equatable, Sendable {
+    public var cropRect: CropRect
+    public var straightenAngle: Double
+    public var aspectRatioPreset: AspectRatioPreset
+
+    public init(
+        cropRect: CropRect = .full,
+        straightenAngle: Double = 0,
+        aspectRatioPreset: AspectRatioPreset = .original
+    ) {
+        self.cropRect = cropRect
+        self.straightenAngle = straightenAngle
+        self.aspectRatioPreset = aspectRatioPreset
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cropRect = try c.decodeIfPresent(CropRect.self, forKey: .cropRect) ?? .full
+        straightenAngle = try c.decodeIfPresent(Double.self, forKey: .straightenAngle) ?? 0
+        aspectRatioPreset = try c.decodeIfPresent(AspectRatioPreset.self, forKey: .aspectRatioPreset) ?? .original
+    }
+}
+
+public enum SemanticMaskKind: String, Codable, Equatable, Sendable, CaseIterable {
+    case subject
+    case sky
+    case background
+    case skin
+    case linearGradient
+    case radialGradient
+}
+
+public struct LocalMask: Codable, Equatable, Sendable, Identifiable {
+    public var id: UUID
+    public var kind: SemanticMaskKind
+    public var name: String
+    public var inverted: Bool
+    public var opacity: Double
+    public var exposure: Double
+    public var contrast: Double
+    public var saturation: Double
+    public var warmth: Double
+    public var centerX: Double
+    public var centerY: Double
+    public var radiusX: Double
+    public var radiusY: Double
+
+    public init(
+        id: UUID = UUID(),
+        kind: SemanticMaskKind,
+        name: String,
+        inverted: Bool = false,
+        opacity: Double = 1,
+        exposure: Double = 0,
+        contrast: Double = 0,
+        saturation: Double = 0,
+        warmth: Double = 0,
+        centerX: Double = 0.5,
+        centerY: Double = 0.5,
+        radiusX: Double = 0.4,
+        radiusY: Double = 0.4
+    ) {
+        self.id = id
+        self.kind = kind
+        self.name = name
+        self.inverted = inverted
+        self.opacity = opacity
+        self.exposure = exposure
+        self.contrast = contrast
+        self.saturation = saturation
+        self.warmth = warmth
+        self.centerX = centerX
+        self.centerY = centerY
+        self.radiusX = radiusX
+        self.radiusY = radiusY
+    }
+}
+
+public struct VignetteSettings: Codable, Equatable, Sendable {
+    public var amount: Double
+    public var midpoint: Double
+    public var feather: Double
+
+    public init(amount: Double = 0, midpoint: Double = 0.5, feather: Double = 0.5) {
+        self.amount = amount
+        self.midpoint = midpoint
+        self.feather = feather
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        amount = try c.decodeIfPresent(Double.self, forKey: .amount) ?? 0
+        midpoint = try c.decodeIfPresent(Double.self, forKey: .midpoint) ?? 0.5
+        feather = try c.decodeIfPresent(Double.self, forKey: .feather) ?? 0.5
+    }
+}
+
+public struct FilmGrainSettings: Codable, Equatable, Sendable {
+    public var amount: Double
+    public var size: Double
+    public var roughness: Double
+    public var shadowWeight: Double
+    public var midtoneWeight: Double
+    public var highlightWeight: Double
+    public var chromaticity: Double
+    public var seed: UInt32
+
+    public init(
+        amount: Double = 0,
+        size: Double = 0.35,
+        roughness: Double = 0.45,
+        shadowWeight: Double = 0.65,
+        midtoneWeight: Double = 1.0,
+        highlightWeight: Double = 0.25,
+        chromaticity: Double = 0.15,
+        seed: UInt32 = 42
+    ) {
+        self.amount = amount
+        self.size = size
+        self.roughness = roughness
+        self.shadowWeight = shadowWeight
+        self.midtoneWeight = midtoneWeight
+        self.highlightWeight = highlightWeight
+        self.chromaticity = chromaticity
+        self.seed = seed
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        amount = try c.decodeIfPresent(Double.self, forKey: .amount) ?? 0
+        size = try c.decodeIfPresent(Double.self, forKey: .size) ?? 0.35
+        roughness = try c.decodeIfPresent(Double.self, forKey: .roughness) ?? 0.45
+        shadowWeight = try c.decodeIfPresent(Double.self, forKey: .shadowWeight) ?? 0.65
+        midtoneWeight = try c.decodeIfPresent(Double.self, forKey: .midtoneWeight) ?? 1.0
+        highlightWeight = try c.decodeIfPresent(Double.self, forKey: .highlightWeight) ?? 0.25
+        chromaticity = try c.decodeIfPresent(Double.self, forKey: .chromaticity) ?? 0.15
+        seed = try c.decodeIfPresent(UInt32.self, forKey: .seed) ?? 42
+    }
+}
+
+public enum UpscaleFactor: Int, Codable, Equatable, Sendable, CaseIterable {
+    case x1 = 1
+    case x2 = 2
+    case x4 = 4
+}
+
+public enum PrintMediaType: String, Codable, Equatable, Sendable, CaseIterable {
+    case glossy
+    case matte
+}
+
+public enum OutputColorProfile: String, Codable, Equatable, Sendable, CaseIterable {
+    case displayP3
+    case sRGB
+    case adobeRGB
+}
+
+public struct PrintIntentSettings: Codable, Equatable, Sendable {
+    public var upscaleFactor: UpscaleFactor
+    public var deSmartphone: Bool
+    public var media: PrintMediaType
+    public var colorProfile: OutputColorProfile
+
+    public init(
+        upscaleFactor: UpscaleFactor = .x1,
+        deSmartphone: Bool = false,
+        media: PrintMediaType = .matte,
+        colorProfile: OutputColorProfile = .displayP3
+    ) {
+        self.upscaleFactor = upscaleFactor
+        self.deSmartphone = deSmartphone
+        self.media = media
+        self.colorProfile = colorProfile
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        upscaleFactor = try c.decodeIfPresent(UpscaleFactor.self, forKey: .upscaleFactor) ?? .x1
+        deSmartphone = try c.decodeIfPresent(Bool.self, forKey: .deSmartphone) ?? false
+        media = try c.decodeIfPresent(PrintMediaType.self, forKey: .media) ?? .matte
+        colorProfile = try c.decodeIfPresent(OutputColorProfile.self, forKey: .colorProfile) ?? .displayP3
+    }
+}
+
+public struct EditRecipe: Codable, Equatable, Sendable {
+    public var version: String
+    public var wb: WhiteBalanceSettings
+    public var tone: ToneSettings
+    public var presence: PresenceSettings
+    public var toneCurve: ToneCurveSettings
+    public var hsl: HSLSettings
+    public var colorGrading: ColorGradingSettings
+    public var detail: DetailSettings
+    public var geometry: GeometrySettings
+    public var masks: [LocalMask]
+    public var vignette: VignetteSettings
+    public var filmGrain: FilmGrainSettings
+    public var printIntent: PrintIntentSettings
+
+    public static let identity = EditRecipe()
+
+    public init(
+        version: String = DarkLabBuildInfo.recipeFormatVersion,
+        wb: WhiteBalanceSettings = WhiteBalanceSettings(),
+        tone: ToneSettings = ToneSettings(),
+        presence: PresenceSettings = PresenceSettings(),
+        toneCurve: ToneCurveSettings = ToneCurveSettings(),
+        hsl: HSLSettings = HSLSettings(),
+        colorGrading: ColorGradingSettings = ColorGradingSettings(),
+        detail: DetailSettings = DetailSettings(),
+        geometry: GeometrySettings = GeometrySettings(),
+        masks: [LocalMask] = [],
+        vignette: VignetteSettings = VignetteSettings(),
+        filmGrain: FilmGrainSettings = FilmGrainSettings(),
+        printIntent: PrintIntentSettings = PrintIntentSettings()
+    ) {
+        self.version = version
+        self.wb = wb
+        self.tone = tone
+        self.presence = presence
+        self.toneCurve = toneCurve
+        self.hsl = hsl
+        self.colorGrading = colorGrading
+        self.detail = detail
+        self.geometry = geometry
+        self.masks = masks
+        self.vignette = vignette
+        self.filmGrain = filmGrain
+        self.printIntent = printIntent
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(String.self, forKey: .version) ?? DarkLabBuildInfo.recipeFormatVersion
+        wb = try c.decodeIfPresent(WhiteBalanceSettings.self, forKey: .wb) ?? WhiteBalanceSettings()
+        tone = try c.decodeIfPresent(ToneSettings.self, forKey: .tone) ?? ToneSettings()
+        presence = try c.decodeIfPresent(PresenceSettings.self, forKey: .presence) ?? PresenceSettings()
+        toneCurve = try c.decodeIfPresent(ToneCurveSettings.self, forKey: .toneCurve) ?? ToneCurveSettings()
+        hsl = try c.decodeIfPresent(HSLSettings.self, forKey: .hsl) ?? HSLSettings()
+        colorGrading = try c.decodeIfPresent(ColorGradingSettings.self, forKey: .colorGrading) ?? ColorGradingSettings()
+        detail = try c.decodeIfPresent(DetailSettings.self, forKey: .detail) ?? DetailSettings()
+        geometry = try c.decodeIfPresent(GeometrySettings.self, forKey: .geometry) ?? GeometrySettings()
+        masks = try c.decodeIfPresent([LocalMask].self, forKey: .masks) ?? []
+        vignette = try c.decodeIfPresent(VignetteSettings.self, forKey: .vignette) ?? VignetteSettings()
+        filmGrain = try c.decodeIfPresent(FilmGrainSettings.self, forKey: .filmGrain) ?? FilmGrainSettings()
+        printIntent = try c.decodeIfPresent(PrintIntentSettings.self, forKey: .printIntent) ?? PrintIntentSettings()
+    }
+}

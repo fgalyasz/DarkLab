@@ -1,0 +1,12 @@
+{
+  "": {
+    "swift-dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPackageTests.build/master.swiftdeps"
+  },
+  "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPackageTests.derived/runner.swift": {
+    "dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPackageTests.build/runner.d",
+    "object": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPackageTests.build/runner.swift.o",
+    "swiftmodule": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPackageTests.build/runner~partial.swiftmodule",
+    "swift-dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPackageTests.build/runner.swiftdeps",
+    "diagnostics": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPackageTests.build/runner.dia"
+  }
+}

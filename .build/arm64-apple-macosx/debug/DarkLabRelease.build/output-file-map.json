@@ -1,0 +1,33 @@
+{
+  "": {
+    "swift-dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/master.swiftdeps"
+  },
+  "/Users/galyaszf/DevProjects/DarkLab/Packages/DarkLabRelease/Sources/DarkLabRelease/SemVer.swift": {
+    "dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/SemVer.d",
+    "object": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/SemVer.swift.o",
+    "swiftmodule": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/SemVer~partial.swiftmodule",
+    "swift-dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/SemVer.swiftdeps",
+    "diagnostics": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/SemVer.dia"
+  },
+  "/Users/galyaszf/DevProjects/DarkLab/Packages/DarkLabRelease/Sources/DarkLabRelease/UpdateApplier.swift": {
+    "dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateApplier.d",
+    "object": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateApplier.swift.o",
+    "swiftmodule": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateApplier~partial.swiftmodule",
+    "swift-dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateApplier.swiftdeps",
+    "diagnostics": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateApplier.dia"
+  },
+  "/Users/galyaszf/DevProjects/DarkLab/Packages/DarkLabRelease/Sources/DarkLabRelease/UpdateChecker.swift": {
+    "dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateChecker.d",
+    "object": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateChecker.swift.o",
+    "swiftmodule": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateChecker~partial.swiftmodule",
+    "swift-dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateChecker.swiftdeps",
+    "diagnostics": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateChecker.dia"
+  },
+  "/Users/galyaszf/DevProjects/DarkLab/Packages/DarkLabRelease/Sources/DarkLabRelease/UpdateDownloader.swift": {
+    "dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateDownloader.d",
+    "object": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateDownloader.swift.o",
+    "swiftmodule": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateDownloader~partial.swiftmodule",
+    "swift-dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateDownloader.swiftdeps",
+    "diagnostics": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRelease.build/UpdateDownloader.dia"
+  }
+}

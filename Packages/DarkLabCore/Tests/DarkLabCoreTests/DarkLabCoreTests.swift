@@ -1,0 +1,162 @@
+import XCTest
+@testable import DarkLabCore
+
+final class DarkLabCoreTests: XCTestCase {
+    func testRecipeCodecRoundTripAndForwardCompat() throws {
+        var r = EditRecipe.identity
+        r.wb = WhiteBalanceSettings(temp: 6400, tint: 12)
+        r.tone.exposure = 0.75
+        r.hsl.orange.saturation = 0.25
+        r.colorGrading.shadows = ColorWheel(hue: 200, saturation: 0.2, luminance: -0.05)
+        r.filmGrain = FilmGrainPreset.portra400Fine.settings
+        r.masks = [LocalMask(kind: .subject, name: "Subject", exposure: 0.3)]
+        let data = try RecipeCodec.encode(r)
+        let decoded = try RecipeCodec.decode(data)
+        XCTAssertEqual(decoded, r)
+
+        let futureJSON = Data(#"{"version":"2.5","unknownFutureField":123}"#.utf8)
+        let partial = try RecipeCodec.decode(futureJSON)
+        XCTAssertEqual(partial.wb, WhiteBalanceSettings())
+        XCTAssertEqual(partial.version, "2.5")
+
+        XCTAssertThrowsError(try RecipeCodec.decode(Data()))
+        XCTAssertThrowsError(try RecipeCodec.decode(Data("not json".utf8)))
+    }
+
+    func testHistoryStackUndoRedoAndBranching() {
+        var stack = EditHistoryStack()
+        XCTAssertFalse(stack.canUndo)
+        XCTAssertFalse(stack.canRedo)
+        var r1 = EditRecipe.identity; r1.tone.exposure = 0.5
+        var r2 = r1; r2.tone.contrast = 0.2
+        stack.push(r1, label: "Exposure")
+        stack.push(r2, label: "Contrast")
+        XCTAssertEqual(stack.undo(), r1)
+        XCTAssertEqual(stack.undo(), .identity)
+        XCTAssertNil(stack.undo())
+        XCTAssertEqual(stack.redo(), r1)
+        var r3 = r1; r3.wb.temp = 6200
+        stack.push(r3, label: "WB")
+        XCTAssertFalse(stack.canRedo)
+        XCTAssertEqual(stack.current, r3)
+        XCTAssertNil(stack.jump(to: 99))
+    }
+
+    func testSelectiveSyncAndBlend() {
+        var src = EditRecipe.identity
+        src.wb.temp = 6800
+        src.filmGrain = FilmGrainPreset.triX400.settings
+        src.geometry.straightenAngle = 3.0
+        let dst = EditRecipe.identity
+        let synced = RecipeSync.apply(groups: [.filmGrain], from: src, to: dst)
+        XCTAssertEqual(synced.filmGrain, src.filmGrain)
+        XCTAssertEqual(synced.wb, dst.wb)
+        XCTAssertEqual(synced.geometry, dst.geometry)
+
+        let half = RecipeSync.blend(from: .identity, to: src, amount: 0.5)
+        XCTAssertEqual(half.wb.temp, 6150, accuracy: 0.1)
+    }
+
+    func testCullScorer500PhotosSpeedAndBlinkRejection() {
+        let now = Date()
+        let inputs: [CullInput] = (0..<500).map { i in
+            let closed = i % 10 == 0
+            let m = PhotoQualityMetrics(
+                sharpnessScore: closed ? 0.8 : 0.7 + Double(i % 5) * 0.05,
+                faceCount: 1,
+                eyesOpenScore: closed ? 0.1 : 0.95,
+                smileScore: 0.8,
+                exposureScore: 0.85,
+                framingScore: 0.75,
+                featureVector: [1, 0, 0, 0]
+            )
+            return CullInput(id: "p-\(i)", captureDate: now.addingTimeInterval(Double(i) * 10), metrics: m)
+        }
+        let t0 = CFAbsoluteTimeGetCurrent()
+        let ranked = CullScorer.rank(inputs)
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000
+        XCTAssertEqual(ranked.count, 500)
+        XCTAssertLessThan(elapsedMs, 50.0)
+        let closedItem = ranked.first { $0.id == "p-0" }
+        XCTAssertEqual(closedItem?.decision, .reject)
+        XCTAssertEqual(closedItem?.defectReason, "Eyes closed")
+    }
+
+    func testBurstGrouperSelectsBestWinner() {
+        let t = Date()
+        let a = CullInput(id: "b1", captureDate: t, metrics: PhotoQualityMetrics(sharpnessScore: 0.65, featureVector: [1, 0, 0]))
+        let b = CullInput(id: "b2", captureDate: t.addingTimeInterval(0.5), metrics: PhotoQualityMetrics(sharpnessScore: 0.92, featureVector: [0.99, 0.05, 0]))
+        let ranked = CullScorer.rank([a, b])
+        XCTAssertEqual(ranked.first?.id, "b2")
+        XCTAssertTrue(ranked.first?.isBurstWinner == true)
+        XCTAssertEqual(ranked.first?.decision, .keep)
+        XCTAssertEqual(ranked.last?.decision, .maybe)
+    }
+
+    func testAIAutoDevelopBacklitAndDeSmartphone() {
+        let stats = SceneStats(category: .backlit, meanLuminance: 0.25, shadowClippedRatio: 0.08, hasFaces: true)
+        let r = AIAutoDevelopSolver.solve(stats: stats, naturalCamera: true, strength: 1.0)
+        XCTAssertGreaterThan(r.tone.exposure, 0.2)
+        XCTAssertGreaterThan(r.tone.shadows, 0.3)
+        XCTAssertLessThan(r.presence.texture, 0)
+        XCTAssertEqual(r.masks.first?.kind, .subject)
+        XCTAssertEqual(AIAutoDevelopSolver.solve(stats: stats, naturalCamera: true, strength: 0), .identity)
+    }
+
+    func testToneMatchSolverNormalAndMixedLightingWarning() {
+        let ref = OKLabStats(meanL: 0.65, meanA: 0.05, meanB: 0.08, sampleCount: 200)
+        let warmTarget = OKLabStats(meanL: 0.55, meanA: 0.02, meanB: 0.02, sampleCount: 200)
+        let ok = ToneMatchSolver.solve(reference: ref, target: warmTarget, anchor: .skinTones, strength: 1.0)
+        XCTAssertEqual(ok.warning, .none)
+        XCTAssertGreaterThan(ok.recipe.wb.temp, 5500)
+        XCTAssertGreaterThan(ok.recipe.tone.exposure, 0)
+
+        let neonOutlier = OKLabStats(meanL: 0.20, meanA: 0.25, meanB: -0.25, sampleCount: 150)
+        let warned = ToneMatchSolver.solve(reference: ref, target: neonOutlier)
+        XCTAssertEqual(warned.warning, .mixedLighting)
+
+        let empty = ToneMatchSolver.solve(reference: ref, target: OKLabStats(meanL: 0.5, meanA: 0, meanB: 0, sampleCount: 0))
+        XCTAssertEqual(empty.warning, .missingTargetSamples)
+    }
+
+    func testStyleApplierNormalizeAndProtectSkinTones() {
+        let darkStats = OKLabStats(meanL: 0.30, meanA: 0, meanB: 0, sampleCount: 100)
+        let styledProtected = StyleApplier.apply(style: CuratedLooks.vintageWarmFilm, normalizedStats: darkStats, intensity: 1.0, protectSkinTones: true)
+        let styledRaw = StyleApplier.apply(style: CuratedLooks.vintageWarmFilm, normalizedStats: darkStats, intensity: 1.0, protectSkinTones: false)
+        XCTAssertGreaterThan(styledProtected.tone.exposure, 0)
+        XCTAssertGreaterThan(styledProtected.filmGrain.amount, 0)
+        XCTAssertLessThan(styledProtected.colorGrading.highlights.saturation, styledRaw.colorGrading.highlights.saturation)
+    }
+
+    func testSmartCropZeroFaceClippingAndInscribedRotation() {
+        let faces = [
+            NormalizedBox(x: 0.34, y: 0.18, width: 0.12, height: 0.20),
+            NormalizedBox(x: 0.50, y: 0.20, width: 0.12, height: 0.20)
+        ]
+        let anchors = CropAnchors(subjectBox: nil, faceBoxes: faces, horizonAngleDegrees: 4.0)
+        let geo = SmartCropSolver.solve(anchors: anchors, imageAspect: 16.0 / 9.0, targetAspect: 4.0 / 5.0, rule: .portraitHeadroom)
+        let safe = SmartCropSolver.inscribedBounds(angleDegrees: 4.0)
+        XCTAssertGreaterThanOrEqual(geo.cropRect.x, safe.minX - 1e-6)
+        XCTAssertGreaterThanOrEqual(geo.cropRect.y, safe.minY - 1e-6)
+        XCTAssertLessThanOrEqual(geo.cropRect.x + geo.cropRect.width, safe.maxX + 1e-6)
+        XCTAssertLessThanOrEqual(geo.cropRect.y + geo.cropRect.height, safe.maxY + 1e-6)
+        for f in faces {
+            XCTAssertLessThanOrEqual(geo.cropRect.x, f.minX + 0.001)
+            XCTAssertGreaterThanOrEqual(geo.cropRect.x + geo.cropRect.width, f.maxX - 0.001)
+        }
+    }
+
+    func testPrintMathA4AndA3Readiness() {
+        let fullA3 = PrintMath.evaluate(croppedSize: PixelSize(width: 3600, height: 5000), target: .a3)
+        XCTAssertEqual(fullA3.status, .ready)
+        XCTAssertEqual(fullA3.recommendedUpscale, .x1)
+
+        let cropA3 = PrintMath.evaluate(croppedSize: PixelSize(width: 1800, height: 2600), target: .a3)
+        XCTAssertEqual(cropA3.status, .recommend2x)
+        XCTAssertEqual(cropA3.recommendedUpscale, .x2)
+
+        let tightA3 = PrintMath.evaluate(croppedSize: PixelSize(width: 1000, height: 1400), target: .a3)
+        XCTAssertEqual(tightA3.status, .recommend4x)
+        XCTAssertEqual(tightA3.recommendedUpscale, .x4)
+    }
+}

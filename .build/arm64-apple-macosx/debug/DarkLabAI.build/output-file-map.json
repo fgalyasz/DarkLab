@@ -1,0 +1,12 @@
+{
+  "": {
+    "swift-dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabAI.build/master.swiftdeps"
+  },
+  "/Users/galyaszf/DevProjects/DarkLab/Packages/DarkLabAI/Sources/DarkLabAI/Placeholder.swift": {
+    "dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabAI.build/Placeholder.d",
+    "object": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabAI.build/Placeholder.swift.o",
+    "swiftmodule": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabAI.build/Placeholder~partial.swiftmodule",
+    "swift-dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabAI.build/Placeholder.swiftdeps",
+    "diagnostics": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabAI.build/Placeholder.dia"
+  }
+}

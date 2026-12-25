@@ -1,0 +1,12 @@
+{
+  "": {
+    "swift-dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPhotosTests.build/master.swiftdeps"
+  },
+  "/Users/galyaszf/DevProjects/DarkLab/Packages/DarkLabPhotos/Tests/DarkLabPhotosTests/PlaceholderTests.swift": {
+    "dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPhotosTests.build/PlaceholderTests.d",
+    "object": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPhotosTests.build/PlaceholderTests.swift.o",
+    "swiftmodule": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPhotosTests.build/PlaceholderTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPhotosTests.build/PlaceholderTests.swiftdeps",
+    "diagnostics": "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabPhotosTests.build/PlaceholderTests.dia"
+  }
+}

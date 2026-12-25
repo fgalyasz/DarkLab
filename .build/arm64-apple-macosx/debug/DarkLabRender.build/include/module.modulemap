@@ -1,0 +1,3 @@
+module DarkLabRender {
+    header "/Users/galyaszf/DevProjects/DarkLab/.build/arm64-apple-macosx/debug/DarkLabRender.build/include/DarkLabRender-Swift.h"
+}
