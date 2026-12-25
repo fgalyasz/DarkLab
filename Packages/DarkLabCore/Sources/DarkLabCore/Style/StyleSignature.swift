@@ -1,6 +1,6 @@
 import Foundation
 
-public struct StyleSignature: Codable, Equatable, Sendable, Identifiable {
+public struct StyleSignature: Codable, Equatable, Hashable, Sendable, Identifiable {
     public let id: String
     public let name: String
     public var contrast: Double

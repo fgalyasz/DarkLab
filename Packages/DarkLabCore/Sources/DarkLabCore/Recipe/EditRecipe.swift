@@ -199,7 +199,7 @@ public struct HSLSettings: Codable, Equatable, Sendable {
     }
 }
 
-public struct ColorWheel: Codable, Equatable, Sendable {
+public struct ColorWheel: Codable, Equatable, Hashable, Sendable {
     public var hue: Double
     public var saturation: Double
     public var luminance: Double
@@ -403,7 +403,7 @@ public struct VignetteSettings: Codable, Equatable, Sendable {
     }
 }
 
-public struct FilmGrainSettings: Codable, Equatable, Sendable {
+public struct FilmGrainSettings: Codable, Equatable, Hashable, Sendable {
     public var amount: Double
     public var size: Double
     public var roughness: Double
