@@ -65,6 +65,11 @@ public struct StudioRootView: View {
             await vm.bootstrap()
             await updateVM.checkOnStartup()
         }
+        .onChange(of: vm.workspaceMode) { _, newMode in
+            if newMode == .develop, vm.activeOriginalCI == nil, let asset = vm.activeAsset {
+                Task { await vm.openAsset(asset, enterDevelop: true) }
+            }
+        }
     }
 
     private var developStudioView: some View {
@@ -72,8 +77,9 @@ public struct StudioRootView: View {
             VStack(spacing: 0) {
                 ZStack(alignment: .topLeading) {
                     MetalCanvasView(
-                        originalImage: vm.activeOriginalCI,
+                        originalImage: vm.activePreviewCI ?? vm.activeOriginalCI,
                         renderedImage: vm.renderedCI,
+                        renderRevision: vm.renderRevision,
                         showBeforeAfter: vm.showBeforeAfter,
                         splitPosition: vm.splitPosition,
                         zoomActualSize: vm.zoomActualSize

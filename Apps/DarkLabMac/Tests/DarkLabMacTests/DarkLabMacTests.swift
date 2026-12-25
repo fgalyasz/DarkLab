@@ -1,5 +1,6 @@
 import DarkLabCore
 import DarkLabPhotos
+import DarkLabRender
 import XCTest
 @testable import DarkLabMac
 
@@ -48,5 +49,60 @@ final class DarkLabMacTests: XCTestCase {
         let uvm = UpdateViewModel()
         XCTAssertFalse(uvm.currentVersion.isEmpty)
         XCTAssertFalse(uvm.showUpdateSheet)
+    }
+
+    func testRealTimeDevelopSliderUpdatesRenderedPixelsAndRevisionImmediately() async throws {
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        await vm.bootstrap()
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+        XCTAssertEqual(vm.workspaceMode, .develop)
+
+        let rev0 = vm.renderRevision
+        let img0 = try XCTUnwrap(vm.renderedCI)
+        let bytes0 = try PrintExporter.renderData(img0, recipe: .identity, format: .png)
+
+        var r = vm.activeRecipe
+        r.tone.exposure = 0.9
+        r.presence.dehaze = 0.5
+        r.filmGrain = FilmGrainPreset.portra400Fine.settings
+        vm.updateRecipe(r, label: "Live Slider")
+
+        XCTAssertGreaterThan(vm.renderRevision, rev0)
+        let img1 = try XCTUnwrap(vm.renderedCI)
+        let bytes1 = try PrintExporter.renderData(img1, recipe: .identity, format: .png)
+        XCTAssertNotEqual(bytes0, bytes1)
+    }
+
+    func testAIAutoDevelopFromDevelopModeTargetsActivePhotoAfterFilmstripSwitch() async throws {
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        await vm.bootstrap()
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+        let photo2 = vm.assets[1]
+        await vm.openAsset(photo2, enterDevelop: true)
+
+        let revBefore = vm.renderRevision
+        let before2 = vm.recipesByAssetId[photo2.id] ?? .identity
+        await vm.runAIAutoDevelopOnSelection(naturalCamera: true)
+
+        XCTAssertGreaterThan(vm.renderRevision, revBefore)
+        XCTAssertNotEqual(vm.recipesByAssetId[photo2.id], before2)
+        XCTAssertEqual(vm.recipesByAssetId[vm.assets[0].id] ?? .identity, .identity)
+    }
+
+    func testSemanticMaskAdditionResolvesMaskAndChangesPixels() async throws {
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        await vm.bootstrap()
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+        let beforeImg = try XCTUnwrap(vm.renderedCI)
+        let beforeBytes = try PrintExporter.renderData(beforeImg, recipe: .identity, format: .png)
+
+        vm.addMask(.sky, name: "AI Sky")
+        XCTAssertEqual(vm.activeRecipe.masks.count, 1)
+        let maskId = try XCTUnwrap(vm.activeRecipe.masks.first?.id)
+        XCTAssertNotNil(vm.resolvedMasksByAssetId[vm.assets[0].id]?[maskId])
+
+        let afterImg = try XCTUnwrap(vm.renderedCI)
+        let afterBytes = try PrintExporter.renderData(afterImg, recipe: .identity, format: .png)
+        XCTAssertNotEqual(beforeBytes, afterBytes)
     }
 }

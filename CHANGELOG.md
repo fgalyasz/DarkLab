@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.1 - 2026-12-25
+
+- **Real-Time Develop Canvas & AI Auto-Develop Fixes:**
+  - Fixed `MetalCanvasView` (`MTKView`) not redrawing synchronously on slider changes (`renderRevision` tracking + direct `draw()` on `updateNSView` and resize).
+  - Fixed `AI Auto-Develop`, `Style Match`, and `Smart Crop` targeting in Develop mode after filmstrip switching (`targetAssetsForAI` + in-memory `activePreviewCI` fast path, avoiding redundant `PHImageManager` calls).
+  - Added 1920 px interactive preview downscaling for 60fps Develop performance on high-megapixel photos, EXIF orientation support (`applyOrientationProperty`), `PresenceStage` Dehaze, positive `Highlights` curve, live Vision semantic mask resolution + per-mask sliders, and immediate `SmartCullSheet` weight re-ranking.
+
 ## 2.0.0 - 2026-12-25
 
 - **DarkLab v2 Native Apple-Ecosystem Studio (Swift 6 + SwiftUI + Metal / Core Image + PhotoKit + CoreML / Vision):**

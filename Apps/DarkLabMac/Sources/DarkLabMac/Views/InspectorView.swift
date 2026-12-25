@@ -133,17 +133,31 @@ public struct InspectorView: View {
     private var masksCard: some View {
         card("Local & Semantic Masks") {
             HStack {
-                Button("+ Subject") { addMask(.subject, name: "AI Subject") }
-                Button("+ Sky") { addMask(.sky, name: "AI Sky") }
-                Button("+ Radial") { addMask(.radialGradient, name: "Radial") }
+                Button("+ Subject") { vm.addMask(.subject, name: "AI Subject") }
+                Button("+ Sky") { vm.addMask(.sky, name: "AI Sky") }
+                Button("+ Radial") { vm.addMask(.radialGradient, name: "Radial") }
             }
             .buttonStyle(.bordered)
             .controlSize(.mini)
             ForEach(vm.activeRecipe.masks) { m in
-                HStack {
-                    Text(m.name).font(.caption)
-                    Spacer()
-                    Text(String(format: "%+.1f EV", m.exposure)).font(.caption.monospaced())
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(m.name).font(.caption)
+                        Spacer()
+                        Text(String(format: "%+.1f EV", m.exposure)).font(.caption.monospaced())
+                        Button { vm.removeMask(id: m.id) } label: {
+                            Image(systemName: "trash").font(.caption2)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { m.exposure },
+                            set: { vm.updateMaskExposure(id: m.id, exposure: $0) }
+                        ),
+                        in: -2.0...2.0
+                    )
+                    .controlSize(.mini)
                 }
             }
         }
@@ -182,12 +196,6 @@ public struct InspectorView: View {
         }
     }
 
-    private func addMask(_ kind: SemanticMaskKind, name: String) {
-        var r = vm.activeRecipe
-        r.masks.append(LocalMask(kind: kind, name: name, exposure: 0.3))
-        vm.updateRecipe(r, label: "Add \(name) Mask")
-    }
-
     private func card<Content: View>(
         _ title: String,
         mlAction: (() -> Void)? = nil,
@@ -219,14 +227,17 @@ public struct InspectorView: View {
     ) -> some View {
         VStack(spacing: 2) {
             HStack {
-                Text(title).font(.caption2).foregroundStyle(.secondary)
+                Text(title)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .help("Double-click to reset")
+                    .onTapGesture(count: 2) { value.wrappedValue = defaultVal }
                 Spacer()
                 Text(String(format: format, value.wrappedValue))
                     .font(.caption2.monospaced())
             }
             Slider(value: value, in: range)
                 .controlSize(.mini)
-                .onTapGesture(count: 2) { value.wrappedValue = defaultVal }
         }
     }
 

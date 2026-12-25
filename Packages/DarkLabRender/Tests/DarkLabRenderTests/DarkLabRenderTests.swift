@@ -75,4 +75,19 @@ final class DarkLabRenderTests: XCTestCase {
         }
         XCTAssertThrowsError(try PrintExporter.renderData(CIImage.empty(), recipe: .identity, format: .jpeg))
     }
+
+    func testDehazeAndPositiveHighlightsChangeRenderedOutput() throws {
+        let input = sampleImage(width: 48, height: 48, r: 0.55, g: 0.50, b: 0.45)
+        let baseData = try PrintExporter.renderData(input, recipe: .identity, format: .png)
+
+        var dehazeRecipe = EditRecipe.identity
+        dehazeRecipe.presence.dehaze = 0.65
+        let dehazeData = try PrintExporter.renderData(input, recipe: dehazeRecipe, format: .png)
+        XCTAssertNotEqual(dehazeData, baseData)
+
+        var highRecipe = EditRecipe.identity
+        highRecipe.tone.highlights = 0.70
+        let highData = try PrintExporter.renderData(input, recipe: highRecipe, format: .png)
+        XCTAssertNotEqual(highData, baseData)
+    }
 }

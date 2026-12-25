@@ -8,6 +8,7 @@ public struct SmartCullSheet: View {
     @Bindable var vm: StudioViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var weights = CullWeights()
+    @State private var analyzedInputs: [CullInput] = []
     @State private var results: [CullResult] = []
     @State private var isAnalyzing = false
 
@@ -76,14 +77,13 @@ public struct SmartCullSheet: View {
                 inputs.append(CullInput(id: asset.id, captureDate: asset.creationDate, metrics: m))
             }
         }
+        analyzedInputs = inputs
         results = CullScorer.rank(inputs, weights: weights)
     }
 
     private func rerank() {
-        let inputs = vm.assets.map { a in
-            CullInput(id: a.id, captureDate: a.creationDate, metrics: PhotoQualityMetrics(sharpnessScore: 0.7))
-        }
-        if results.isEmpty { results = CullScorer.rank(inputs, weights: weights) }
+        guard !analyzedInputs.isEmpty else { return }
+        results = CullScorer.rank(analyzedInputs, weights: weights)
     }
 
     private func photoKitKeepIds() -> [String] {
@@ -118,9 +118,14 @@ public struct ToneMatchSheet: View {
     @State private var anchor: ToneMatchAnchor = .skinTones
     @State private var strength: Double = 0.85
     @State private var heroId: String = ""
+    @State private var applyToWholeAlbum = false
     @State private var warningText: String?
 
     public init(vm: StudioViewModel) { self.vm = vm }
+
+    private var candidateAssets: [PhotoAssetItem] {
+        applyToWholeAlbum ? vm.assets : vm.targetAssetsForAI
+    }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -131,8 +136,9 @@ public struct ToneMatchSheet: View {
                 }
             }
             .pickerStyle(.segmented)
+            Toggle("Match Entire Album (\(vm.assets.count) photos)", isOn: $applyToWholeAlbum)
             Picker("Reference (Hero) Photo", selection: $heroId) {
-                ForEach(vm.selectedAssets) { a in
+                ForEach(candidateAssets) { a in
                     Text(a.filename).tag(a.id)
                 }
             }
@@ -152,25 +158,31 @@ public struct ToneMatchSheet: View {
         }
         .padding(20)
         .frame(width: 540)
-        .onAppear { heroId = vm.activeAssetId ?? vm.selectedAssets.first?.id ?? "" }
+        .onAppear {
+            applyToWholeAlbum = vm.selectedAssets.count < 2
+            heroId = vm.activeAssetId ?? vm.selectedAssets.first?.id ?? vm.assets.first?.id ?? ""
+        }
     }
 
     private func applyMatch() async {
+        let targets = candidateAssets
         guard let hero = vm.assets.first(where: { $0.id == heroId }),
               let heroCG = await vm.loadCGImage(for: hero) else { return }
         let refStats = SemanticTargetSampler.sample(cgImage: heroCG, anchor: anchor)
         var mixedCount = 0
-        for asset in vm.selectedAssets where asset.id != hero.id {
+        var matchedCount = 0
+        for asset in targets where asset.id != hero.id {
             if let cg = await vm.loadCGImage(for: asset) {
                 let tgt = SemanticTargetSampler.sample(cgImage: cg, anchor: anchor)
                 let base = vm.recipesByAssetId[asset.id] ?? .identity
                 let outcome = ToneMatchSolver.solve(reference: refStats, target: tgt, baseRecipe: base, anchor: anchor, strength: strength)
                 if outcome.warning == .mixedLighting { mixedCount += 1 }
                 vm.recipesByAssetId[asset.id] = outcome.recipe
+                matchedCount += 1
             }
         }
         vm.reRenderActive()
-        vm.statusBanner = mixedCount > 0 ? "Tone matched (\(mixedCount) mixed-lighting warning)" : "Tone matched \(vm.selectedAssets.count) photos"
+        vm.statusBanner = mixedCount > 0 ? "Tone matched \(matchedCount) photos (\(mixedCount) mixed-lighting warning)" : "Tone matched \(matchedCount) photos"
         dismiss()
     }
 }
@@ -215,22 +227,27 @@ public struct StyleMatchSheet: View {
     }
 
     private func applyStyle() async {
-        for asset in vm.selectedAssets {
+        let targets = vm.targetAssetsForAI
+        for asset in targets {
             let base = vm.recipesByAssetId[asset.id] ?? .identity
             var stats: OKLabStats? = nil
             if let cg = await vm.loadCGImage(for: asset) {
                 stats = SemanticTargetSampler.sample(cgImage: cg, anchor: .globalTone)
             }
-            vm.recipesByAssetId[asset.id] = StyleApplier.apply(
+            let updated = StyleApplier.apply(
                 style: selectedStyle,
                 to: base,
                 normalizedStats: stats,
                 intensity: intensity,
                 protectSkinTones: protectSkin
             )
+            vm.recipesByAssetId[asset.id] = updated
+            var stack = vm.historyByAssetId[asset.id] ?? EditHistoryStack()
+            stack.push(updated, label: "Style: \(selectedStyle.name)")
+            vm.historyByAssetId[asset.id] = stack
         }
         vm.reRenderActive()
-        vm.statusBanner = "Applied '\(selectedStyle.name)' to \(vm.selectedAssets.count) photos"
+        vm.statusBanner = "Applied '\(selectedStyle.name)' to \(targets.count) photo(s)"
         dismiss()
     }
 }
@@ -262,7 +279,7 @@ public struct BatchCropSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
-                Button("Crop \(vm.selectedAssets.count) Photos") { Task { await applyCrop() } }
+                Button("Crop \(vm.targetAssetsForAI.count) Photo(s)") { Task { await applyCrop() } }
                     .buttonStyle(.borderedProminent)
             }
         }
@@ -272,17 +289,21 @@ public struct BatchCropSheet: View {
 
     private func applyCrop() async {
         let ratio = numericRatio(for: preset)
-        for asset in vm.selectedAssets {
+        let targets = vm.targetAssetsForAI
+        for asset in targets {
             if let cg = await vm.loadCGImage(for: asset) {
                 let anchors = CropAnchorDetector.detect(in: cg)
                 let imgAspect = Double(cg.width) / Double(max(cg.height, 1))
                 var recipe = vm.recipesByAssetId[asset.id] ?? .identity
                 recipe.geometry = SmartCropSolver.solve(anchors: anchors, imageAspect: imgAspect, targetAspect: ratio, rule: rule, levelHorizon: levelHorizon)
                 vm.recipesByAssetId[asset.id] = recipe
+                var stack = vm.historyByAssetId[asset.id] ?? EditHistoryStack()
+                stack.push(recipe, label: "Smart Crop \(preset.rawValue)")
+                vm.historyByAssetId[asset.id] = stack
             }
         }
         vm.reRenderActive()
-        vm.statusBanner = "Smart AI Crop (\(preset.rawValue)) applied to \(vm.selectedAssets.count) photos"
+        vm.statusBanner = "Smart AI Crop (\(preset.rawValue)) applied to \(targets.count) photo(s)"
         dismiss()
     }
 

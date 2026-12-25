@@ -51,7 +51,9 @@ public final class PhotoLibraryRepository: PhotoLibraryProviding, @unchecked Sen
             nonisolated(unsafe) var resumed = false
             PHImageManager.default().requestImage(for: asset, targetSize: targetSize, contentMode: .aspectFill, options: opts) { img, info in
                 let degraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
-                guard !degraded, !resumed else { return }
+                let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
+                let hasError = info?[PHImageErrorKey] != nil
+                guard !resumed, (cancelled || hasError || !degraded) else { return }
                 resumed = true
                 cont.resume(returning: img?.cgImage(forProposedRect: nil, context: nil, hints: nil))
             }

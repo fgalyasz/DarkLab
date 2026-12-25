@@ -35,10 +35,13 @@ public final class StudioViewModel {
     public var historyByAssetId: [String: EditHistoryStack] = [:]
     public var snapshotsByAssetId: [String: [EditSnapshot]] = [:]
     public var cullResultsByAssetId: [String: CullResult] = [:]
+    public var resolvedMasksByAssetId: [String: [UUID: CIImage]] = [:]
     public var thumbnails: [String: CGImage] = [:]
 
     public var activeOriginalCI: CIImage?
+    public var activePreviewCI: CIImage?
     public var renderedCI: CIImage?
+    public var renderRevision: Int = 0
     public var histogram: RGBHistogram = .empty
     public var showBeforeAfter = false
     public var splitPosition: Double = 0.5
@@ -78,6 +81,17 @@ public final class StudioViewModel {
         if !sel.isEmpty { return sel }
         if let active = activeAsset { return [active] }
         return Array(assets.prefix(4))
+    }
+
+    public var targetAssetsForAI: [PhotoAssetItem] {
+        if workspaceMode == .develop && !autoSyncEnabled, let active = activeAsset {
+            return [active]
+        }
+        var list = selectedAssets
+        if let active = activeAsset, !list.contains(where: { $0.id == active.id }) {
+            list.insert(active, at: 0)
+        }
+        return list
     }
 
     public func bootstrap() async {
@@ -135,7 +149,8 @@ public final class StudioViewModel {
     private func loadThumbnails(for list: [PhotoAssetItem]) async {
         for item in list {
             if thumbnails[item.id] != nil { continue }
-            if let url = item.localURL, let ci = CIImage(contentsOf: url) {
+            if let url = item.localURL,
+               let ci = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) {
                 let scale = min(1.0, 260.0 / max(ci.extent.width, ci.extent.height))
                 let small = ci.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
                 if let cg = MetalKernelLibrary.shared.ciContext.createCGImage(small, from: small.extent) {
@@ -149,21 +164,48 @@ public final class StudioViewModel {
 
     public func openAsset(_ asset: PhotoAssetItem, enterDevelop: Bool = true) async {
         activeAssetId = asset.id
-        if enterDevelop { workspaceMode = .develop }
+        if enterDevelop {
+            workspaceMode = .develop
+            if !autoSyncEnabled || !selectedAssetIds.contains(asset.id) {
+                selectedAssetIds = [asset.id]
+            }
+        }
         if let url = asset.localURL {
             activeSession = nil
-            activeOriginalCI = CIImage(contentsOf: url)
+            activeOriginalCI = CIImage(contentsOf: url, options: [.applyOrientationProperty: true])
             let loaded = (try? SidecarRecipeStore.load(for: url)) ?? recipesByAssetId[asset.id] ?? .identity
             setInitialRecipe(loaded, for: asset.id)
-        } else if let session = try? await AssetEditingLoader.loadEditingSession(for: asset.id) {
-            activeSession = session
-            if let fullURL = session.fullSizeImageURL {
-                activeOriginalCI = CIImage(contentsOf: fullURL)
+        } else {
+            if let session = try? await AssetEditingLoader.loadEditingSession(for: asset.id) {
+                activeSession = session
+                if let fullURL = session.fullSizeImageURL {
+                    activeOriginalCI = CIImage(contentsOf: fullURL, options: [.applyOrientationProperty: true])
+                } else {
+                    activeOriginalCI = nil
+                }
+                let recipe = recipesByAssetId[asset.id] ?? session.recipe
+                setInitialRecipe(recipe, for: asset.id)
+            } else {
+                activeSession = nil
+                activeOriginalCI = nil
+                setInitialRecipe(recipesByAssetId[asset.id] ?? .identity, for: asset.id)
             }
-            let recipe = recipesByAssetId[asset.id] ?? session.recipe
-            setInitialRecipe(recipe, for: asset.id)
+            if activeOriginalCI == nil,
+               let cg = await photoRepo.loadThumbnail(for: asset.id, targetSize: CGSize(width: 2048, height: 2048)) {
+                activeOriginalCI = CIImage(cgImage: cg)
+            }
         }
+        activePreviewCI = makePreviewCI(from: activeOriginalCI)
+        resolveMasksIfNeeded(for: asset.id)
         reRenderActive()
+    }
+
+    private func makePreviewCI(from image: CIImage?) -> CIImage? {
+        guard let image else { return nil }
+        let maxDim = max(image.extent.width, image.extent.height)
+        guard maxDim > 1920 else { return image }
+        let scale = 1920.0 / maxDim
+        return image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
     }
 
     private func setInitialRecipe(_ recipe: EditRecipe, for id: String) {
@@ -189,21 +231,69 @@ public final class StudioViewModel {
         reRenderActive()
     }
 
-    public func reRenderActive() {
-        guard let orig = activeOriginalCI else {
-            renderedCI = nil
-            histogram = .empty
+    public func addMask(_ kind: SemanticMaskKind, name: String) {
+        guard let id = activeAssetId else { return }
+        var r = activeRecipe
+        let mask = LocalMask(kind: kind, name: name, exposure: 0.35)
+        r.masks.append(mask)
+        resolveSingleMask(mask, for: id, from: activePreviewCI ?? activeOriginalCI)
+        updateRecipe(r, label: "Add \(name) Mask")
+    }
+
+    public func removeMask(id maskId: UUID) {
+        guard let assetId = activeAssetId else { return }
+        var r = activeRecipe
+        r.masks.removeAll { $0.id == maskId }
+        resolvedMasksByAssetId[assetId]?[maskId] = nil
+        updateRecipe(r, label: "Remove Mask")
+    }
+
+    public func updateMaskExposure(id maskId: UUID, exposure: Double) {
+        var r = activeRecipe
+        guard let idx = r.masks.firstIndex(where: { $0.id == maskId }) else { return }
+        r.masks[idx].exposure = exposure
+        updateRecipe(r, label: "Mask Exposure")
+    }
+
+    private func resolveMasksIfNeeded(for assetId: String) {
+        let masks = recipesByAssetId[assetId]?.masks ?? []
+        guard !masks.isEmpty, let src = activePreviewCI ?? activeOriginalCI else { return }
+        for mask in masks where resolvedMasksByAssetId[assetId]?[mask.id] == nil {
+            resolveSingleMask(mask, for: assetId, from: src)
+        }
+    }
+
+    private func resolveSingleMask(_ mask: LocalMask, for assetId: String, from source: CIImage?) {
+        guard mask.kind != .radialGradient && mask.kind != .linearGradient,
+              let source,
+              let cg = MetalKernelLibrary.shared.ciContext.createCGImage(source, from: source.extent),
+              let generated = SemanticMaskGenerator.generateMask(for: mask.kind, in: cg) else {
             return
         }
-        let out = RenderPipeline.render(orig, recipe: activeRecipe)
+        var dict = resolvedMasksByAssetId[assetId] ?? [:]
+        dict[mask.id] = generated
+        resolvedMasksByAssetId[assetId] = dict
+    }
+
+    public func reRenderActive() {
+        guard let src = activePreviewCI ?? activeOriginalCI else {
+            renderedCI = nil
+            histogram = .empty
+            renderRevision &+= 1
+            return
+        }
+        let masks = activeAssetId.flatMap { resolvedMasksByAssetId[$0] } ?? [:]
+        let out = RenderPipeline.render(src, recipe: activeRecipe, resolvedMasks: masks)
         renderedCI = out
         histogram = HistogramCalculator.compute(out)
+        renderRevision &+= 1
     }
 
     public func undo() {
         guard let id = activeAssetId, var stack = historyByAssetId[id], let prev = stack.undo() else { return }
         historyByAssetId[id] = stack
         recipesByAssetId[id] = prev
+        resolveMasksIfNeeded(for: id)
         reRenderActive()
     }
 
@@ -211,10 +301,14 @@ public final class StudioViewModel {
         guard let id = activeAssetId, var stack = historyByAssetId[id], let next = stack.redo() else { return }
         historyByAssetId[id] = stack
         recipesByAssetId[id] = next
+        resolveMasksIfNeeded(for: id)
         reRenderActive()
     }
 
     public func resetActiveRecipe() {
+        if let id = activeAssetId {
+            resolvedMasksByAssetId[id] = nil
+        }
         updateRecipe(.identity, label: "Reset")
     }
 
@@ -238,7 +332,16 @@ public final class StudioViewModel {
         if let url = asset.localURL {
             do {
                 try SidecarRecipeStore.save(recipe, for: url)
-                statusBanner = "Saved sidecar for \(asset.filename)"
+                if recipe.printIntent.upscaleFactor != .x1, let orig = activeOriginalCI {
+                    let masks = resolvedMasksByAssetId[asset.id] ?? [:]
+                    let rendered = RenderPipeline.render(orig, recipe: recipe, resolvedMasks: masks)
+                    let upscaled = TiledSuperResEngine.upscale(rendered, scale: recipe.printIntent.upscaleFactor, deSmartphone: recipe.printIntent.deSmartphone)
+                    let outURL = url.deletingPathExtension().appendingPathExtension("upscaled-\(recipe.printIntent.upscaleFactor.rawValue)x.jpg")
+                    try PrintExporter.export(upscaled, recipe: .identity, format: .jpeg, to: outURL)
+                    statusBanner = "Saved sidecar & \(recipe.printIntent.upscaleFactor.rawValue)x image for \(asset.filename)"
+                } else {
+                    statusBanner = "Saved sidecar for \(asset.filename)"
+                }
             } catch {
                 statusBanner = "Sidecar save failed: \(error.localizedDescription)"
             }
@@ -251,7 +354,15 @@ public final class StudioViewModel {
         isBusy = true
         defer { isBusy = false }
         do {
-            let jpeg = try PrintExporter.renderData(orig, recipe: recipe, format: .jpeg, quality: 0.94)
+            let masks = resolvedMasksByAssetId[asset.id] ?? [:]
+            let jpeg: Data
+            if recipe.printIntent.upscaleFactor != .x1 {
+                let rendered = RenderPipeline.render(orig, recipe: recipe, resolvedMasks: masks)
+                let upscaled = TiledSuperResEngine.upscale(rendered, scale: recipe.printIntent.upscaleFactor, deSmartphone: recipe.printIntent.deSmartphone)
+                jpeg = try PrintExporter.renderData(upscaled, recipe: .identity, format: .jpeg, quality: 0.94)
+            } else {
+                jpeg = try PrintExporter.renderData(orig, recipe: recipe, format: .jpeg, quality: 0.94, resolvedMasks: masks)
+            }
             try await AssetEditingSaver.shared.commit(session: session, renderedJPEGData: jpeg, recipe: recipe)
             statusBanner = "Saved \(asset.filename) back to Apple Photos"
         } catch {
@@ -262,7 +373,9 @@ public final class StudioViewModel {
     public func runAIAutoDevelopOnSelection(naturalCamera: Bool = true) async {
         isBusy = true
         defer { isBusy = false }
-        for asset in selectedAssets {
+        let targets = targetAssetsForAI
+        var appliedCount = 0
+        for asset in targets {
             if let cg = await loadCGImage(for: asset) {
                 let stats = SceneStatsExtractor.extract(from: cg)
                 let solved = AIAutoDevelopSolver.solve(stats: stats, naturalCamera: naturalCamera, strength: 1.0)
@@ -270,14 +383,28 @@ public final class StudioViewModel {
                 var stack = historyByAssetId[asset.id] ?? EditHistoryStack()
                 stack.push(solved, label: "AI Auto-Develop")
                 historyByAssetId[asset.id] = stack
+                for mask in solved.masks {
+                    resolveSingleMask(mask, for: asset.id, from: CIImage(cgImage: cg))
+                }
+                appliedCount += 1
             }
         }
         reRenderActive()
-        statusBanner = "AI Auto-Develop applied to \(selectedAssets.count) photo(s)"
+        if appliedCount > 0 {
+            statusBanner = "AI Auto-Develop applied to \(appliedCount) photo(s)"
+        } else {
+            statusBanner = "AI Auto-Develop could not load image data for selection."
+        }
     }
 
     public func loadCGImage(for asset: PhotoAssetItem) async -> CGImage? {
-        if let url = asset.localURL, let ci = CIImage(contentsOf: url) {
+        if asset.id == activeAssetId, let ci = activePreviewCI ?? activeOriginalCI {
+            if let cg = MetalKernelLibrary.shared.ciContext.createCGImage(ci, from: ci.extent) {
+                return cg
+            }
+        }
+        if let url = asset.localURL,
+           let ci = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) {
             return MetalKernelLibrary.shared.ciContext.createCGImage(ci, from: ci.extent)
         }
         return await photoRepo.loadThumbnail(for: asset.id, targetSize: CGSize(width: 1024, height: 1024))
