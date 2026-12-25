@@ -13,3 +13,10 @@ __pycache__/
 dist/
 build/
 *.spec
+
+# Swift
+.build/
+.swiftpm/
+*.xcodeproj/
+dist/*.app
+dist/*.dmg
