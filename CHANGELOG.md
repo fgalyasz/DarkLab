@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.6 - 2026-12-25
+
+- **Highlight Dynamics & Bright Texture Preservation in AI Auto-Develop:**
+  - Updated `BasicToneStage` perceptual tone curve to also run for negative `highlights` and keep the `[0.75, 1.0]` upper-quarter slope un-compressed (`y3` clamped to `0.92` and stepped down by negative `highlights`) while preserving the `y0 = 0.0` black anchor.
+  - Added `brightToneRatio` measurement (`bin >= 200`) to `SceneStats` and `SceneStatsExtractor`.
+  - Tuned `AIAutoDevelopSolver` with highlight-headroom exposure guarding (`p95Luminance > 0.78`, excluding underexposed/backlit scenes), bright-zone-aware highlight recovery (`-0.18` to `-0.52`), restrained `whites` when highlights are already populated, and zero skin-luminance washout on well-lit portraits.
+
 ## 2.0.5 - 2026-12-25
 
 - **Punchy Dynamic Range & Deep Blacks in AI Auto-Develop:**

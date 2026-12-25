@@ -131,13 +131,16 @@ final class DarkLabCoreTests: XCTestCase {
             hasFaces: true,
             darkToneRatio: 0.30,
             p05Luminance: 0.04,
-            p95Luminance: 0.83
+            p95Luminance: 0.85,
+            brightToneRatio: 0.24
         )
         let r = AIAutoDevelopSolver.solve(stats: stats, naturalCamera: true, strength: 1.0)
         XCTAssertGreaterThanOrEqual(r.tone.contrast, 0.18)
         XCTAssertGreaterThanOrEqual(r.tone.shadows, 0.18)
-        XCTAssertGreaterThanOrEqual(r.tone.whites, 0.12)
         XCTAssertLessThan(r.tone.blacks, 0)
+        XCTAssertLessThanOrEqual(r.tone.highlights, -0.22)
+        XCTAssertLessThanOrEqual(r.tone.whites, 0.08)
+        XCTAssertEqual(r.hsl.orange.luminance, 0)
         XCTAssertGreaterThan(r.presence.clarity, 0)
         XCTAssertEqual(r.toneCurve.highlightsLift, 0)
     }

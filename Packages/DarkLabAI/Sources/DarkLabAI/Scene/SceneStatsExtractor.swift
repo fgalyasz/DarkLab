@@ -10,8 +10,9 @@ public enum SceneStatsExtractor {
         let ci = CIImage(cgImage: cgImage)
         let hist = HistogramCalculator.compute(ci)
         let total = max(hist.luminance.reduce(0, +), 1)
-        let (meanLum, darkCount, p05, p95) = analyzeBins(hist.luminance, total: total)
+        let (meanLum, darkCount, brightCount, p05, p95) = analyzeBins(hist.luminance, total: total)
         let darkToneRatio = Double(darkCount) / Double(total)
+        let brightToneRatio = Double(brightCount) / Double(total)
         let hasFaces = (category == .portrait || category == .group)
         let isBacklit = hasFaces && meanLum < 0.34 && hist.highlightClippedRatio > 0.03
         return SceneStats(
@@ -25,13 +26,15 @@ public enum SceneStatsExtractor {
             hasFaces: hasFaces,
             darkToneRatio: darkToneRatio,
             p05Luminance: p05,
-            p95Luminance: p95
+            p95Luminance: p95,
+            brightToneRatio: brightToneRatio
         )
     }
 
-    private static func analyzeBins(_ bins: [Int], total: Int) -> (Double, Int, Double, Double) {
+    private static func analyzeBins(_ bins: [Int], total: Int) -> (Double, Int, Int, Double, Double) {
         var sum = 0.0
         var darkCount = 0
+        var brightCount = 0
         var cumulative = 0
         var p05 = 0.0
         var p95 = 1.0
@@ -43,10 +46,11 @@ public enum SceneStatsExtractor {
             let norm = Double(bin) / 255.0
             sum += norm * Double(count)
             if bin < 56 { darkCount += count }
+            if bin >= 200 { brightCount += count }
             cumulative += count
             if !foundP05 && cumulative >= p05Target { p05 = norm; foundP05 = true }
             if !foundP95 && cumulative >= p95Target { p95 = norm; foundP95 = true }
         }
-        return (sum / Double(total), darkCount, p05, p95)
+        return (sum / Double(total), darkCount, brightCount, p05, p95)
     }
 }

@@ -22,6 +22,7 @@ public struct SceneStats: Codable, Equatable, Sendable {
     public var warmthBias: Double
     public var hasFaces: Bool
     public var darkToneRatio: Double
+    public var brightToneRatio: Double
     public var p05Luminance: Double
     public var p95Luminance: Double
 
@@ -36,7 +37,8 @@ public struct SceneStats: Codable, Equatable, Sendable {
         hasFaces: Bool = false,
         darkToneRatio: Double = 0.15,
         p05Luminance: Double = 0.05,
-        p95Luminance: Double = 0.92
+        p95Luminance: Double = 0.92,
+        brightToneRatio: Double = 0.15
     ) {
         self.category = category
         self.meanLuminance = meanLuminance
@@ -49,6 +51,7 @@ public struct SceneStats: Codable, Equatable, Sendable {
         self.darkToneRatio = darkToneRatio
         self.p05Luminance = p05Luminance
         self.p95Luminance = p95Luminance
+        self.brightToneRatio = brightToneRatio
     }
 
     public init(from decoder: Decoder) throws {
@@ -64,6 +67,7 @@ public struct SceneStats: Codable, Equatable, Sendable {
         darkToneRatio = try c.decodeIfPresent(Double.self, forKey: .darkToneRatio) ?? 0.15
         p05Luminance = try c.decodeIfPresent(Double.self, forKey: .p05Luminance) ?? 0.05
         p95Luminance = try c.decodeIfPresent(Double.self, forKey: .p95Luminance) ?? 0.92
+        brightToneRatio = try c.decodeIfPresent(Double.self, forKey: .brightToneRatio) ?? 0.15
     }
 }
 
@@ -85,18 +89,20 @@ public enum AIAutoDevelopSolver {
 
     private static func applyExposureAndContrast(stats: SceneStats, into r: inout EditRecipe) {
         let targetMean = stats.category == .indoorLowLight ? 0.44 : 0.48
-        r.tone.exposure = clamp((targetMean - stats.meanLuminance) * 1.35, -1.2, 1.3)
+        let rawEV = clamp((targetMean - stats.meanLuminance) * 1.25, -1.2, 1.25)
+        let applyHeadroomGuard = stats.category != .backlit && stats.meanLuminance >= 0.32 && stats.p95Luminance > 0.78
+        let maxSafeEV = applyHeadroomGuard ? clamp((0.94 - stats.p95Luminance) * 0.9, 0.0, 0.35) : 1.25
+        r.tone.exposure = min(rawEV, maxSafeEV)
         let shadowPressure = clamp(stats.shadowClippedRatio * 5.0 + max(stats.darkToneRatio - 0.18, 0.0) * 0.9, 0.0, 1.0)
         r.tone.shadows = clamp(0.14 + shadowPressure * 0.28, 0.14, 0.42)
-        r.tone.highlights = stats.highlightClippedRatio > 0.02
-            ? clamp(-0.18 - stats.highlightClippedRatio * 3.0, -0.50, -0.18)
-            : -0.08
-        if stats.highlightClippedRatio > 0.03 {
-            r.tone.whites = -0.12
-        } else if stats.p95Luminance < 0.90 {
-            r.tone.whites = clamp((0.92 - stats.p95Luminance) * 1.6 + 0.08, 0.12, 0.30)
+        let highlightPressure = clamp(stats.highlightClippedRatio * 6.0 + max(stats.brightToneRatio - 0.10, 0.0) * 1.2, 0.0, 1.0)
+        r.tone.highlights = clamp(-0.18 - highlightPressure * 0.34, -0.52, -0.18)
+        if stats.highlightClippedRatio > 0.02 || stats.p95Luminance > 0.90 {
+            r.tone.whites = -0.06
+        } else if stats.p95Luminance < 0.82 {
+            r.tone.whites = clamp((0.86 - stats.p95Luminance) * 1.2, 0.06, 0.22)
         } else {
-            r.tone.whites = 0.08
+            r.tone.whites = 0.04
         }
         if stats.shadowClippedRatio > 0.04 {
             r.tone.blacks = clamp((stats.shadowClippedRatio - 0.03) * 1.5, 0.02, 0.12)
@@ -108,7 +114,7 @@ public enum AIAutoDevelopSolver {
         if stats.shadowClippedRatio > 0.06 {
             r.toneCurve.darks = 0.06
         }
-        r.tone.contrast = stats.dynamicRange < 0.65 ? 0.28 : 0.20
+        r.tone.contrast = stats.dynamicRange < 0.65 ? 0.26 : 0.20
     }
 
     private static func applySceneColor(stats: SceneStats, into r: inout EditRecipe) {
@@ -116,7 +122,7 @@ public enum AIAutoDevelopSolver {
         switch stats.category {
         case .portrait, .group:
             r.presence.vibrance = 0.16
-            r.hsl.orange.luminance = 0.06
+            r.hsl.orange.luminance = stats.meanLuminance < 0.34 ? 0.04 : 0.0
         case .landscape, .goldenHour:
             r.presence.vibrance = 0.24
             r.presence.dehaze = 0.12
@@ -136,8 +142,8 @@ public enum AIAutoDevelopSolver {
     }
 
     private static func applyDeSmartphoneCalibration(stats: SceneStats, into r: inout EditRecipe) {
-        r.presence.texture = stats.hasFaces ? -0.04 : 0.06
-        r.presence.clarity = stats.hasFaces ? 0.10 : 0.16
+        r.presence.texture = stats.hasFaces ? -0.02 : 0.08
+        r.presence.clarity = stats.hasFaces ? 0.12 : 0.16
         r.detail.deSmartphoneHalo = 0.30
         r.filmGrain = FilmGrainPreset.naturalSensor.settings
         r.printIntent.deSmartphone = true

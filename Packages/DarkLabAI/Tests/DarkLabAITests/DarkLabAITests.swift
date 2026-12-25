@@ -83,5 +83,11 @@ final class DarkLabAITests: XCTestCase {
         let stats = SceneStatsExtractor.extract(from: cg)
         XCTAssertGreaterThan(stats.darkToneRatio, 0.90)
         XCTAssertLessThan(stats.p05Luminance, 0.16)
+
+        let brightColor = CIColor(red: 225.0 / 255.0, green: 225.0 / 255.0, blue: 225.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
+        let brightCI = CIImage(color: brightColor).cropped(to: CGRect(x: 0, y: 0, width: 64, height: 64))
+        let brightCG = try XCTUnwrap(MetalKernelLibrary.shared.ciContext.createCGImage(brightCI, from: brightCI.extent))
+        let brightStats = SceneStatsExtractor.extract(from: brightCG)
+        XCTAssertGreaterThan(brightStats.brightToneRatio, 0.90)
     }
 }
