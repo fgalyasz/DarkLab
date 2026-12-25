@@ -1,38 +1,32 @@
 # DarkLab
 
-DarkLab is a free, open-source desktop photo application for photographers who already work the Lightroom Classic way: import a shoot, cull it, develop the selects, and hand the result off. The seven modules are Library, Develop, Map, Book, Slideshow, Print, and Web.
+DarkLab is a free, open-source native macOS photo studio for enthusiast iPhone and Apple ecosystem photographers who want Lightroom Classic precision inside a Photomator-fast app — with non-destructive **Apple Photos round-trip** (`PhotoKit` read & save-back), optional local folders, and **100% on-device AI**.
 
-The promise is that workflow, on a local catalog, without a subscription. It is not a promise to open an Adobe catalog or to match Adobe's rendering pixel for pixel.
+## Core Capabilities (DarkLab v2)
 
-## Status
-
-`main` opens a workspace only after a catalog is current. A catalog is a folder: the database, imported folder paths, index images, and that catalog's settings. The Library grid lists those index images. Import writes one for each photograph, and the grid stays empty until some exist. Launch can ask, reopen the last catalog, or open a pinned one. The window has an import dialog, a Library browser, and a Develop panel shell. Map, Book, Slideshow, Print, and Web are empty modules.
+- **Native Apple Photos Round-Trip:** Browse Apple Photos albums directly, edit non-destructively, and save rendered edits + reversible `PHAdjustmentData` back into Apple Photos (with "Revert to Original" always intact).
+- **Lightroom Classic Control at Metal Speed:** 16-bit linear Metal / Core Image pipeline with Tone, Curves, 8-Band HSL, 4-Way Color Grading, Semantic Masks, and **Organic Film Grain**.
+- **On-Device AI Magic Between Read & Save:**
+  - Smart AI Culling & Best-of-Burst selection
+  - AI Auto-Develop ("De-Smartphone" natural camera look)
+  - Semantic Target-Aware Batch Tone Matching (Skin Tones, Global, Sky)
+  - Cohesive Batch Style & Look Matching (Curated Looks + Match Reference Photo)
+  - Uniform Aspect-Ratio Smart AI Batch Crop (zero face clipping)
+  - On-Device AI Super Resolution (2x/4x) & A4/A3 300 DPI Print Readiness
 
 | | |
 | --- | --- |
-| Brief | [`brief.md`](_bmad-output/planning-artifacts/briefs/brief-DarkLab-2026-10-10/brief.md) |
-| PRD | [`prd.md`](_bmad-output/planning-artifacts/prds/prd-DarkLab-2026-10-10/prd.md) |
-| Architecture | [`architecture.md`](_bmad-output/planning-artifacts/architecture.md) |
-| Epics | [`epics.md`](_bmad-output/planning-artifacts/epics.md) |
+| PRD (v2) | [`prd.md`](_bmad-output/planning-artifacts/prds/prd-DarkLab-v2-apple-photos-ai/prd.md) |
+| Architecture (v2) | [`architecture.md`](_bmad-output/planning-artifacts/architecture.md) |
+| Epics & Stories (v2) | [`epics.md`](_bmad-output/planning-artifacts/epics.md) |
 | Process | [`docs/pdlc.md`](docs/pdlc.md) |
 | Board | [DarkLab project](https://github.com/users/fgalyasz/projects/11) |
 
-The first milestone is one shoot: import, cull, basic develop, export, with original files left unchanged. Collections, the rest of Develop, Map, Book, Slideshow, Print, Web, and people tags are specified and come after that.
+## Transition Status
 
-## Run
+The v2 planning baseline is committed on `main`. The v1 Python/PyQt6 codebase currently on `main` transitions to `legacy-v1/` in Story `V2-1.1` as the Swift 6 multi-package workspace (`Packages/DarkLabCore`, `DarkLabRender`, `DarkLabAI`, `DarkLabPhotos`, `Apps/DarkLabMac`) is scaffolded.
 
-CPython 3.12 or newer.
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python main.py
-```
-
-## Development
-
-Features and user-visible fixes follow [`docs/pdlc.md`](docs/pdlc.md). Domain code belongs in `src/catalog`, `src/importing`, `src/develop`, `src/exporting`, and `src/imaging`. Widgets stay in `src/ui` and do not own catalog rules.
+Until Story `V2-1.1` lands, run the existing v1 suite with:
 
 ```bash
 python -m unittest discover -s tests
