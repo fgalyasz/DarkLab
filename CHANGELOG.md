@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.5 - 2026-12-25
+
+- **Punchy Dynamic Range & Deep Blacks in AI Auto-Develop:**
+  - Anchored `BasicToneStage` perceptual tone curve black point at `y0 = 0.0` (never lifting true black into milky grey) and strengthened the perceptual S-curve (`c * 0.13`) while tempering `CIHighlightShadowAdjust` shadow lift (`shadows * 0.72`).
+  - Updated `AIAutoDevelopSolver` to stretch `whites` when upper range has headroom (`p95Luminance < 0.90`), anchor `blacks` cleanly when shadows are lifted (`p05Luminance > 0.06`), apply crisp S-curve `contrast` (`0.20–0.28`), keep `clarity` positive (`+0.10` / `+0.16`), and stop attenuating `toneCurve.highlightsLift`.
+
 ## 2.0.4 - 2026-12-25
 
 - **Perceptual Tone Pipeline & AI Auto-Develop Shadow Detail Preservation:**

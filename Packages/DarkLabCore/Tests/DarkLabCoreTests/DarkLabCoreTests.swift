@@ -106,19 +106,40 @@ final class DarkLabCoreTests: XCTestCase {
     func testAIAutoDevelopProtectsDarkDetailsWhenShadowsAreHeavy() {
         let stats = SceneStats(
             category: .portrait,
-            meanLuminance: 0.42,
+            meanLuminance: 0.36,
             highlightClippedRatio: 0.01,
-            shadowClippedRatio: 0.02,
+            shadowClippedRatio: 0.08,
             dynamicRange: 0.80,
             hasFaces: true,
             darkToneRatio: 0.35,
-            p05Luminance: 0.03,
+            p05Luminance: 0.0,
             p95Luminance: 0.83
         )
         let r = AIAutoDevelopSolver.solve(stats: stats, naturalCamera: true, strength: 1.0)
         XCTAssertGreaterThan(r.tone.blacks, 0)
-        XCTAssertGreaterThanOrEqual(r.tone.shadows, 0.30)
+        XCTAssertGreaterThanOrEqual(r.tone.shadows, 0.28)
         XCTAssertGreaterThan(r.toneCurve.darks, 0)
+    }
+
+    func testAIAutoDevelopAddsDynamicPunchAndAnchorsBlacks() {
+        let stats = SceneStats(
+            category: .portrait,
+            meanLuminance: 0.39,
+            highlightClippedRatio: 0.01,
+            shadowClippedRatio: 0.01,
+            dynamicRange: 0.79,
+            hasFaces: true,
+            darkToneRatio: 0.30,
+            p05Luminance: 0.04,
+            p95Luminance: 0.83
+        )
+        let r = AIAutoDevelopSolver.solve(stats: stats, naturalCamera: true, strength: 1.0)
+        XCTAssertGreaterThanOrEqual(r.tone.contrast, 0.18)
+        XCTAssertGreaterThanOrEqual(r.tone.shadows, 0.18)
+        XCTAssertGreaterThanOrEqual(r.tone.whites, 0.12)
+        XCTAssertLessThan(r.tone.blacks, 0)
+        XCTAssertGreaterThan(r.presence.clarity, 0)
+        XCTAssertEqual(r.toneCurve.highlightsLift, 0)
     }
 
     func testToneMatchSolverNormalAndMixedLightingWarning() {

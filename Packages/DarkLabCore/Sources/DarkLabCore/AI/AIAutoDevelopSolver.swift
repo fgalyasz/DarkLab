@@ -84,53 +84,61 @@ public enum AIAutoDevelopSolver {
     }
 
     private static func applyExposureAndContrast(stats: SceneStats, into r: inout EditRecipe) {
-        let targetMean = stats.category == .indoorLowLight ? 0.44 : 0.50
-        r.tone.exposure = clamp((targetMean - stats.meanLuminance) * 1.6, -1.2, 1.4)
-        let shadowPressure = clamp(stats.shadowClippedRatio * 6.0 + max(stats.darkToneRatio - 0.14, 0.0) * 1.4, 0.0, 1.0)
-        r.tone.shadows = clamp(0.18 + shadowPressure * 0.44, 0.18, 0.62)
+        let targetMean = stats.category == .indoorLowLight ? 0.44 : 0.48
+        r.tone.exposure = clamp((targetMean - stats.meanLuminance) * 1.35, -1.2, 1.3)
+        let shadowPressure = clamp(stats.shadowClippedRatio * 5.0 + max(stats.darkToneRatio - 0.18, 0.0) * 0.9, 0.0, 1.0)
+        r.tone.shadows = clamp(0.14 + shadowPressure * 0.28, 0.14, 0.42)
         r.tone.highlights = stats.highlightClippedRatio > 0.02
-            ? clamp(-0.20 - stats.highlightClippedRatio * 3.0, -0.55, -0.20)
-            : -0.14
-        r.tone.whites = stats.highlightClippedRatio > 0.04 ? -0.14 : 0.06
-        let hasHeavyShadows = stats.shadowClippedRatio > 0.005 || stats.darkToneRatio > 0.18 || stats.p05Luminance < 0.08
-        if hasHeavyShadows {
-            r.tone.blacks = clamp(0.06 + shadowPressure * 0.20, 0.06, 0.26)
-        } else if stats.p05Luminance > 0.14 && stats.shadowClippedRatio < 0.002 {
-            r.tone.blacks = -0.06
+            ? clamp(-0.18 - stats.highlightClippedRatio * 3.0, -0.50, -0.18)
+            : -0.08
+        if stats.highlightClippedRatio > 0.03 {
+            r.tone.whites = -0.12
+        } else if stats.p95Luminance < 0.90 {
+            r.tone.whites = clamp((0.92 - stats.p95Luminance) * 1.6 + 0.08, 0.12, 0.30)
         } else {
-            r.tone.blacks = 0.0
+            r.tone.whites = 0.08
         }
-        if stats.shadowClippedRatio > 0.02 || stats.p05Luminance < 0.04 {
-            r.toneCurve.darks = clamp(0.06 + stats.shadowClippedRatio * 1.2, 0.06, 0.18)
+        if stats.shadowClippedRatio > 0.04 {
+            r.tone.blacks = clamp((stats.shadowClippedRatio - 0.03) * 1.5, 0.02, 0.12)
+        } else if stats.p05Luminance > 0.06 {
+            r.tone.blacks = clamp(-(stats.p05Luminance - 0.03) * 1.6, -0.22, -0.08)
+        } else {
+            r.tone.blacks = -0.06
         }
-        r.tone.contrast = shadowPressure > 0.35 ? 0.04 : (stats.dynamicRange < 0.55 ? 0.14 : 0.08)
+        if stats.shadowClippedRatio > 0.06 {
+            r.toneCurve.darks = 0.06
+        }
+        r.tone.contrast = stats.dynamicRange < 0.65 ? 0.28 : 0.20
     }
 
     private static func applySceneColor(stats: SceneStats, into r: inout EditRecipe) {
         r.wb.temp = clamp(5500 - stats.warmthBias * 900, 3800, 7500)
         switch stats.category {
         case .portrait, .group:
-            r.presence.vibrance = 0.12
-            r.hsl.orange.luminance = 0.08
+            r.presence.vibrance = 0.16
+            r.hsl.orange.luminance = 0.06
         case .landscape, .goldenHour:
-            r.presence.vibrance = 0.22
+            r.presence.vibrance = 0.24
             r.presence.dehaze = 0.12
         case .backlit:
-            r.tone.shadows = max(r.tone.shadows, 0.45)
+            r.tone.shadows = max(r.tone.shadows, 0.40)
             r.masks = [LocalMask(kind: .subject, name: "AI Subject Relight", exposure: 0.35, contrast: 0.06)]
         case .indoorLowLight:
-            r.detail.luminanceNR = 0.32
-            r.detail.colorNR = 0.25
+            r.detail.luminanceNR = 0.28
+            r.detail.colorNR = 0.22
+            r.presence.vibrance = 0.14
         case .food, .architecture, .general:
-            r.presence.vibrance = 0.15
+            r.presence.vibrance = 0.18
+        }
+        if stats.p05Luminance > 0.08 {
+            r.presence.dehaze = max(r.presence.dehaze, 0.08)
         }
     }
 
     private static func applyDeSmartphoneCalibration(stats: SceneStats, into r: inout EditRecipe) {
-        r.presence.texture = stats.hasFaces ? -0.14 : -0.08
-        r.presence.clarity = stats.hasFaces ? -0.05 : 0.08
-        r.detail.deSmartphoneHalo = 0.45
-        r.toneCurve.highlightsLift = -0.08
+        r.presence.texture = stats.hasFaces ? -0.04 : 0.06
+        r.presence.clarity = stats.hasFaces ? 0.10 : 0.16
+        r.detail.deSmartphoneHalo = 0.30
         r.filmGrain = FilmGrainPreset.naturalSensor.settings
         r.printIntent.deSmartphone = true
     }
