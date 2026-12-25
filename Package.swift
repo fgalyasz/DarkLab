@@ -3,15 +3,17 @@ import PackageDescription
 
 let package = Package(
     name: "DarkLab",
-    platforms: [.macOS(.v15), .iOS(.v18)],
+    platforms: [.macOS(.v15)],
     products: [
         .library(name: "DarkLabCore", targets: ["DarkLabCore"]),
         .library(name: "DarkLabRender", targets: ["DarkLabRender"]),
         .library(name: "DarkLabAI", targets: ["DarkLabAI"]),
         .library(name: "DarkLabPhotos", targets: ["DarkLabPhotos"]),
         .library(name: "DarkLabRelease", targets: ["DarkLabRelease"]),
-        .library(name: "DarkLabTether", targets: ["DarkLabTether"]),
         .executable(name: "DarkLab", targets: ["DarkLabMac"])
+    ],
+    dependencies: [
+        .package(path: "Packages/DarkLabTether")
     ],
     targets: [
         .target(
@@ -63,15 +65,6 @@ let package = Package(
             dependencies: ["DarkLabRelease", "DarkLabCore"],
             path: "Packages/DarkLabRelease/Tests/DarkLabReleaseTests"
         ),
-        .target(
-            name: "DarkLabTether",
-            path: "Packages/DarkLabTether/Sources/DarkLabTether"
-        ),
-        .testTarget(
-            name: "DarkLabTetherTests",
-            dependencies: ["DarkLabTether"],
-            path: "Packages/DarkLabTether/Tests/DarkLabTetherTests"
-        ),
         .executableTarget(
             name: "DarkLabMac",
             dependencies: [
@@ -80,7 +73,7 @@ let package = Package(
                 "DarkLabAI",
                 "DarkLabPhotos",
                 "DarkLabRelease",
-                "DarkLabTether"
+                .product(name: "DarkLabTether", package: "DarkLabTether")
             ],
             path: "Apps/DarkLabMac/Sources/DarkLabMac"
         ),
@@ -93,7 +86,7 @@ let package = Package(
                 "DarkLabAI",
                 "DarkLabPhotos",
                 "DarkLabRelease",
-                "DarkLabTether"
+                .product(name: "DarkLabTether", package: "DarkLabTether")
             ],
             path: "Apps/DarkLabMac/Tests/DarkLabMacTests"
         )

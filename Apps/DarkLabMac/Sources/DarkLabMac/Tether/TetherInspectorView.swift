@@ -179,6 +179,20 @@ public struct TetherInspectorView: View {
                 }
             }
 
+            if tetherVM.settings.exposureMode == .shutterPriority {
+                Picker("Auto-ISO Cap", selection: Binding(
+                    get: { tetherVM.settings.autoISOCap },
+                    set: { cap in tetherVM.updateSettings { $0.autoISOCap = cap } }
+                )) {
+                    ForEach([400.0, 800.0, 1600.0, 3200.0], id: \.self) { cap in
+                        Text("Max \(Int(cap))").tag(cap)
+                    }
+                }
+                .controlSize(.small)
+            }
+
+            exposureMeterBar
+
             if tetherVM.settings.exposureMode == .isoPriority || tetherVM.settings.exposureMode == .manual {
                 HStack {
                     Text("ISO").font(.caption)
@@ -193,6 +207,30 @@ public struct TetherInspectorView: View {
         }
     }
 
+    private var exposureMeterBar: some View {
+        let clamped = min(max(tetherVM.telemetry.exposureOffsetEV, -3.0), 3.0)
+        let norm = (clamped + 3.0) / 6.0
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text("-3").font(.caption2.monospaced()).foregroundStyle(.secondary)
+                Spacer()
+                Text("0").font(.caption2.monospaced()).foregroundStyle(.secondary)
+                Spacer()
+                Text("+3 EV").font(.caption2.monospaced()).foregroundStyle(.secondary)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.12)).frame(height: 5)
+                    Circle()
+                        .fill(abs(clamped) > 1.3 ? Color.orange : Color(red: 0.83, green: 0.64, blue: 0.35))
+                        .frame(width: 9, height: 9)
+                        .offset(x: max(0, geo.size.width * norm - 4.5))
+                }
+            }
+            .frame(height: 10)
+        }
+    }
+
     private var focusSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -202,6 +240,16 @@ public struct TetherInspectorView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
             }
+            Picker("AF Mode", selection: Binding(
+                get: { tetherVM.settings.focusMode },
+                set: { mode in tetherVM.updateSettings { $0.focusMode = mode } }
+            )) {
+                Text("AF-C").tag(FocusMode.continuousAF)
+                Text("AF-S").tag(FocusMode.singleAF)
+                Text("Lock").tag(FocusMode.locked)
+                Text("MF").tag(FocusMode.manual)
+            }
+            .pickerStyle(.segmented)
             HStack(spacing: 8) {
                 Toggle("Loupe", isOn: $tetherVM.showLoupe).controlSize(.small)
                 Picker("", selection: $tetherVM.loupeScale) {
@@ -265,6 +313,15 @@ public struct TetherInspectorView: View {
                 }
             }
             .pickerStyle(.segmented)
+            if tetherVM.capabilities.hasTorch {
+                HStack {
+                    Text("Torch").font(.caption)
+                    Slider(value: Binding(
+                        get: { tetherVM.settings.torchLevel },
+                        set: { level in tetherVM.updateSettings { $0.torchLevel = level } }
+                    ), in: 0...1)
+                }
+            }
         }
     }
 
@@ -287,6 +344,12 @@ public struct TetherInspectorView: View {
                 Text("iPhone Photos (iCloud)").tag(SaveTarget.iPhoneApplePhotos)
                 Text("Mac Photos (Direct)").tag(SaveTarget.macApplePhotosDirect)
             }
+            TextField("Album", text: Binding(
+                get: { tetherVM.settings.albumName },
+                set: { name in tetherVM.updateSettings { $0.albumName = name } }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .font(.caption)
 
             Button {
                 tetherVM.triggerCapture()

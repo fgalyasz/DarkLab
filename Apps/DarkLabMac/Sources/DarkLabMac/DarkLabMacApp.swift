@@ -66,10 +66,18 @@ struct DarkLabMacApp: App {
         }
         .commands {
             CommandMenu("Tether") {
-                Button("Shutter") { tetherVM.triggerCapture() }.keyboardShortcut(.space, modifiers: [])
-                Button("Eye AF") { tetherVM.triggerEyeAF() }.keyboardShortcut("e", modifiers: [])
-                Button("EV +1/3") { tetherVM.stepEV(delta: 1) }.keyboardShortcut("=", modifiers: [])
-                Button("EV -1/3") { tetherVM.stepEV(delta: -1) }.keyboardShortcut("-", modifiers: [])
+                Button("Shutter") { tetherVM.triggerCapture() }
+                    .keyboardShortcut(.space, modifiers: [])
+                    .disabled(vm.workspaceMode != .tether)
+                Button("Eye AF") { tetherVM.triggerEyeAF() }
+                    .keyboardShortcut("e", modifiers: [])
+                    .disabled(vm.workspaceMode != .tether)
+                Button("EV +1/3") { tetherVM.stepEV(delta: 1) }
+                    .keyboardShortcut("=", modifiers: [])
+                    .disabled(vm.workspaceMode != .tether)
+                Button("EV -1/3") { tetherVM.stepEV(delta: -1) }
+                    .keyboardShortcut("-", modifiers: [])
+                    .disabled(vm.workspaceMode != .tether)
             }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {
