@@ -40,6 +40,8 @@ public struct SmartCullSheet: View {
             }
             HStack {
                 Button("Re-Analyze") { Task { await runAnalysis() } }
+                Button("Favorite Picks") { Task { await favoritePicksInPhotos() } }
+                Button("Create 'DarkLab Selects' Album") { Task { await createSelectsAlbum() } }
                 Spacer()
                 Button("Select Picks in Grid") {
                     let keeps = Set(results.filter { $0.decision == .keep }.map(\.id))
@@ -82,6 +84,31 @@ public struct SmartCullSheet: View {
             CullInput(id: a.id, captureDate: a.creationDate, metrics: PhotoQualityMetrics(sharpnessScore: 0.7))
         }
         if results.isEmpty { results = CullScorer.rank(inputs, weights: weights) }
+    }
+
+    private func photoKitKeepIds() -> [String] {
+        let keepSet = Set(results.filter { $0.decision == .keep }.map(\.id))
+        return vm.assets.filter { keepSet.contains($0.id) && $0.localURL == nil }.map(\.id)
+    }
+
+    private func favoritePicksInPhotos() async {
+        let ids = photoKitKeepIds()
+        guard !ids.isEmpty else {
+            vm.statusBanner = "Favorite sync applies to Apple Photos library assets."
+            return
+        }
+        try? await PhotoLibraryActions.setFavorites(assetIds: ids, isFavorite: true)
+        vm.statusBanner = "Marked \(ids.count) AI picks as Apple Photos Favorites"
+    }
+
+    private func createSelectsAlbum() async {
+        let ids = photoKitKeepIds()
+        guard !ids.isEmpty else {
+            vm.statusBanner = "Album creation applies to Apple Photos library assets."
+            return
+        }
+        try? await PhotoLibraryActions.createAlbum(named: "DarkLab Selects", assetIds: ids)
+        vm.statusBanner = "Created 'DarkLab Selects' album with \(ids.count) picks"
     }
 }
 
@@ -331,6 +358,7 @@ public struct PrintExportSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
+                Button("Save Upscaled") { Task { await saveUpscaledActive() } }
                 Button("Export Print File…") { exportToPanel() }
                     .buttonStyle(.borderedProminent)
             }
@@ -355,6 +383,14 @@ public struct PrintExportSheet: View {
         } catch {
             vm.statusBanner = "Export failed: \(error.localizedDescription)"
         }
+    }
+
+    private func saveUpscaledActive() async {
+        var r = vm.activeRecipe
+        r.printIntent = PrintIntentSettings(upscaleFactor: upscale, deSmartphone: deSmartphone, media: media, colorProfile: profile)
+        vm.updateRecipe(r, label: "Print Intent (\(upscale.rawValue)x)")
+        await vm.saveActive()
+        dismiss()
     }
 }
 

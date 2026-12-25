@@ -69,19 +69,74 @@ public struct StudioRootView: View {
 
     private var developStudioView: some View {
         HStack(spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                MetalCanvasView(
-                    originalImage: vm.activeOriginalCI,
-                    renderedImage: vm.renderedCI,
-                    showBeforeAfter: vm.showBeforeAfter,
-                    splitPosition: vm.splitPosition,
-                    zoomActualSize: vm.zoomActualSize
-                )
-                HistogramOverlayView(histogram: vm.histogram)
-                    .padding(14)
+            VStack(spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    MetalCanvasView(
+                        originalImage: vm.activeOriginalCI,
+                        renderedImage: vm.renderedCI,
+                        showBeforeAfter: vm.showBeforeAfter,
+                        splitPosition: vm.splitPosition,
+                        zoomActualSize: vm.zoomActualSize
+                    )
+                    HistogramOverlayView(histogram: vm.histogram)
+                        .padding(14)
+                    if vm.showBeforeAfter {
+                        VStack {
+                            Spacer()
+                            HStack(spacing: 10) {
+                                Text("Before").font(.caption2.bold())
+                                Slider(value: $vm.splitPosition, in: 0.05...0.95)
+                                    .frame(width: 180)
+                                Text("After").font(.caption2.bold())
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .padding(.bottom, 12)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                Divider()
+                developFilmstrip
             }
             Divider()
             InspectorView(vm: vm)
         }
+    }
+
+    private var developFilmstrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(vm.assets) { asset in
+                    let isActive = asset.id == vm.activeAssetId
+                    Button {
+                        Task { await vm.openAsset(asset, enterDevelop: true) }
+                    } label: {
+                        Group {
+                            if let cg = vm.thumbnails[asset.id] {
+                                Image(decorative: cg, scale: 1.0)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                            } else {
+                                Color.white.opacity(0.08)
+                            }
+                        }
+                        .frame(width: 68, height: 48)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(isActive ? Color(red: 0.83, green: 0.64, blue: 0.35) : .white.opacity(0.12), lineWidth: isActive ? 2 : 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+        .frame(height: 66)
+        .background(Color(red: 0.10, green: 0.10, blue: 0.12))
     }
 }
