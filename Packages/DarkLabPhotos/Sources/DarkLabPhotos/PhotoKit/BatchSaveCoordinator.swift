@@ -1,0 +1,48 @@
+import DarkLabCore
+import Foundation
+
+public struct BatchSaveItem: @unchecked Sendable {
+    public let session: LoadedEditingSession
+    public let renderedData: Data
+    public let recipe: EditRecipe
+
+    public init(session: LoadedEditingSession, renderedData: Data, recipe: EditRecipe) {
+        self.session = session
+        self.renderedData = renderedData
+        self.recipe = recipe
+    }
+}
+
+public struct BatchSaveProgress: Equatable, Sendable {
+    public let completed: Int
+    public let total: Int
+    public var fraction: Double { total > 0 ? Double(completed) / Double(total) : 1.0 }
+}
+
+public struct BatchSaveSummary: Equatable, Sendable {
+    public let succeededIds: [String]
+    public let failedIds: [String: String]
+}
+
+public enum BatchSaveCoordinator {
+    public static func run(
+        items: [BatchSaveItem],
+        committer: PhotoAssetCommitting = AssetEditingSaver.shared,
+        onProgress: (@Sendable (BatchSaveProgress) -> Void)? = nil
+    ) async -> BatchSaveSummary {
+        var succeeded: [String] = []
+        var failed: [String: String] = [:]
+        let total = items.count
+        for (idx, item) in items.enumerated() {
+            if Task.isCancelled { break }
+            do {
+                try await committer.commit(session: item.session, renderedJPEGData: item.renderedData, recipe: item.recipe)
+                succeeded.append(item.session.assetId)
+            } catch {
+                failed[item.session.assetId] = error.localizedDescription
+            }
+            onProgress?(BatchSaveProgress(completed: idx + 1, total: total))
+        }
+        return BatchSaveSummary(succeededIds: succeeded, failedIds: failed)
+    }
+}
