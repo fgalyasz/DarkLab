@@ -74,4 +74,14 @@ final class DarkLabAITests: XCTestCase {
         XCTAssertEqual(Int(up2.extent.width), 128)
         XCTAssertEqual(Int(up2.extent.height), 128)
     }
+
+    func testSceneStatsExtractorMeasuresDarkToneRatioAndPercentiles() throws {
+        let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+        let darkColor = CIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
+        let darkCI = CIImage(color: darkColor).cropped(to: CGRect(x: 0, y: 0, width: 64, height: 64))
+        let cg = try XCTUnwrap(MetalKernelLibrary.shared.ciContext.createCGImage(darkCI, from: darkCI.extent))
+        let stats = SceneStatsExtractor.extract(from: cg)
+        XCTAssertGreaterThan(stats.darkToneRatio, 0.90)
+        XCTAssertLessThan(stats.p05Luminance, 0.16)
+    }
 }

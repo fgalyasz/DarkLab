@@ -103,6 +103,24 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertEqual(AIAutoDevelopSolver.solve(stats: stats, naturalCamera: true, strength: 0), .identity)
     }
 
+    func testAIAutoDevelopProtectsDarkDetailsWhenShadowsAreHeavy() {
+        let stats = SceneStats(
+            category: .portrait,
+            meanLuminance: 0.42,
+            highlightClippedRatio: 0.01,
+            shadowClippedRatio: 0.02,
+            dynamicRange: 0.80,
+            hasFaces: true,
+            darkToneRatio: 0.35,
+            p05Luminance: 0.03,
+            p95Luminance: 0.83
+        )
+        let r = AIAutoDevelopSolver.solve(stats: stats, naturalCamera: true, strength: 1.0)
+        XCTAssertGreaterThan(r.tone.blacks, 0)
+        XCTAssertGreaterThanOrEqual(r.tone.shadows, 0.30)
+        XCTAssertGreaterThan(r.toneCurve.darks, 0)
+    }
+
     func testToneMatchSolverNormalAndMixedLightingWarning() {
         let ref = OKLabStats(meanL: 0.65, meanA: 0.05, meanB: 0.08, sampleCount: 200)
         let warmTarget = OKLabStats(meanL: 0.55, meanA: 0.02, meanB: 0.02, sampleCount: 200)

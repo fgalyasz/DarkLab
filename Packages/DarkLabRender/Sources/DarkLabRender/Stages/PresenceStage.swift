@@ -13,11 +13,12 @@ public enum PresenceStage {
             out = f.outputImage ?? out
         }
         if abs(presence.dehaze) > 0.001, let f = CIFilter(name: "CIColorControls") {
-            f.setValue(out, forKey: kCIInputImageKey)
-            f.setValue(max(1.0 + presence.dehaze * 0.25, 0.2), forKey: kCIInputContrastKey)
-            f.setValue(max(1.0 + presence.dehaze * 0.20, 0.0), forKey: kCIInputSaturationKey)
-            f.setValue(-presence.dehaze * 0.05, forKey: kCIInputBrightnessKey)
-            out = f.outputImage ?? out
+            let srgb = out.applyingFilter("CILinearToSRGBToneCurve")
+            f.setValue(srgb, forKey: kCIInputImageKey)
+            f.setValue(max(1.0 + presence.dehaze * 0.18, 0.2), forKey: kCIInputContrastKey)
+            f.setValue(max(1.0 + presence.dehaze * 0.16, 0.0), forKey: kCIInputSaturationKey)
+            f.setValue(-presence.dehaze * 0.015, forKey: kCIInputBrightnessKey)
+            out = (f.outputImage ?? srgb).applyingFilter("CISRGBToneCurveToLinear")
         }
         if abs(presence.vibrance) > 0.001, let f = CIFilter(name: "CIVibrance") {
             f.setValue(out, forKey: kCIInputImageKey)

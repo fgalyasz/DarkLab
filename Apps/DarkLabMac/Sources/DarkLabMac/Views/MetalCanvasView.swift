@@ -26,6 +26,7 @@ public struct HistogramOverlayView: View {
                 Spacer()
                 Text("H: \(Int(histogram.highlightClippedRatio * 100))%")
             }
+            .frame(width: 176)
             .font(.system(size: 10, design: .monospaced))
             .foregroundStyle(.secondary)
         }

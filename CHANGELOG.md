@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.4 - 2026-12-25
+
+- **Perceptual Tone Pipeline & AI Auto-Develop Shadow Detail Preservation:**
+  - Replaced linear `CIColorControls` contrast/brightness in `BasicToneStage`, `PresenceStage`, and `MaskCompositeStage` with perceptual sRGB-space curve / `CILinearToSRGBToneCurve` -> `CISRGBToneCurveToLinear` transforms so dark clothing, hair, and indoor shadows are never crushed below zero.
+  - Evaluated `ToneCurveStage` in perceptual sRGB space and switched `FilmGrainStage` from linear `CIOverlayBlendMode` to sRGB `CISoftLightBlendMode` so film grain never darkens shadow tones.
+  - Upgraded `SceneStats` and `SceneStatsExtractor` with real `darkToneRatio`, `p05Luminance`, `p95Luminance`, and measured `dynamicRange`, and updated `AIAutoDevelopSolver` to lift shadows/blacks proportionally when dark tones dominate.
+  - Constrained `HistogramOverlayView` footer width to `176 px` so the overlay glass panel stays compact in the Develop canvas corner.
+
 ## 2.0.3 - 2026-12-25
 
 - **Crisp Retina Photos Grid Thumbnails & Card Containment:**
