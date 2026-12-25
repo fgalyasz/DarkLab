@@ -1,41 +1,36 @@
 # DarkLab project context
 
-DarkLab is a local-first desktop photo application. The product promise is Lightroom Classic workflow parity: the same photographer jobs, in the same seven modules, without a subscription.
+DarkLab v2 is a native Apple-ecosystem photo studio (macOS 15+ first, shared Swift Packages for future iPadOS/iOS) built for enthusiast iPhone and Apple Photos photographers who want Lightroom Classic precision inside a Photomator-fast app, powered by 100% on-device AI.
 
 ## Language
 
 - Chat with Ferenc: Hungarian.
 - Code, PRDs, architecture, GitHub issues, and commits: English.
 
-## Product decisions already made
+## Product decisions already made (2026-12-25)
 
-- Workflow parity with Lightroom Classic. Not Adobe catalog compatibility, and not pixel-identical Adobe rendering.
-- Desktop only. macOS, Windows, and Linux from one codebase.
-- No account and no network requirement for import, library, develop, or export.
-- The seven modules are Library, Develop, Map, Book, Slideshow, Print, and Web. Import is a dialog.
-- MVP is one shoot: import, cull, basic develop, export, with originals left unchanged.
-- Stack stays Python and PyQt6. Domain logic does not live in widgets.
-- Catalog is one SQLite file. Develop settings round-trip through XMP sidecars.
-- Basic parity does not include tethered capture, an Adobe plugin ABI, Lightroom cloud sync, or Blurb ordering.
+- **Apple Photos-first + Optional Local Folder Mode:** Native non-destructive read & save-back via `PhotoKit` (`PHContentEditingInput` / `PHContentEditingOutput` + `PHAdjustmentData`), plus optional local folder editing with `.darklab-edit.json` sidecars.
+- **Streamlined 3-Surface Studio:** Library/Photos Browser, Develop & AI Magic Studio, and Save Back / Print & Export. No mandatory `.darklab` catalog import, no Adobe `.lrcat` import, and no `Map`, `Book`, `Slideshow`, or `Web` modules.
+- **Stack:** Swift 6, SwiftUI, Metal / Core Image (16-bit linear `RGBAh`), PhotoKit, Vision, CoreML (Apple Neural Engine).
+- **100% On-Device AI:** Zero cloud uploads or server inference. Smart AI Culling, AI Auto-Develop ("De-Smartphone"), Semantic Target-Aware Batch Tone Matching, Cohesive Batch Style Matching, Uniform Aspect-Ratio Smart AI Batch Crop, Organic Film Grain, and Tiled AI Super Resolution for A4/A3 300 DPI printing.
 
 ## Engineering constraints
 
-- PEP 8, type hints, no docstrings, no long comments.
+- Clean Swift 6 (`Sendable`), no docstrings, no long comments.
 - Functions stay at or under ten lines. One task per function.
-- No nested classes, nested functions, or nested try/except.
-- New domain modules target at least 95% line coverage, with positive and negative tests.
-- Do not rewrite working UI code only to satisfy style. Apply the constraints to code you touch and to all new domain code.
-- **Model & PDLC optimization:** Always create PRDs, architecture notes, epics/stories, and documentation with the best available frontier planning model capable of the most thorough design. Optimize development for cost-effective models (`Gemini 4 Hydrogen` / `Orchestrator`) by specifying exact target file paths, function/class signatures, settings/schema keys, and deterministic unit tests in every story.
+- No nested classes/structs or nested functions.
+- `DarkLabCore` imports zero UI or Apple-framework rendering/PhotoKit modules.
+- New domain/render/AI/photos modules target at least 95% line coverage with deterministic positive and negative unit tests.
+- **Model & PDLC optimization:** Always create PRDs, architecture notes, epics/stories, and documentation with the best available frontier planning model (`Gemini 4 Neon` / `Carbon`). Optimize implementation for cost-effective models (`Gemini 4 Hydrogen` / `Orchestrator`) via Cost-Effective Implementation Blueprints in every story.
 
 ## Where the plan lives
 
 - Process: `docs/pdlc.md`
-- Brief: `_bmad-output/planning-artifacts/briefs/brief-DarkLab-2026-10-10/brief.md`
-- PRD: `_bmad-output/planning-artifacts/prds/prd-DarkLab-2026-10-10/prd.md`
-- Architecture: `_bmad-output/planning-artifacts/architecture.md`
-- Epics: `_bmad-output/planning-artifacts/epics.md`
+- PRD (v2): `_bmad-output/planning-artifacts/prds/prd-DarkLab-v2-apple-photos-ai/prd.md`
+- Architecture (v2): `_bmad-output/planning-artifacts/architecture.md`
+- Epics (v2): `_bmad-output/planning-artifacts/epics.md`
 - Board: https://github.com/users/fgalyasz/projects/11 (`docs/pdlc/project.json`)
 
 ## Current code on main
 
-Committed code has an import dialog (destination, rename, IPTC presets), a library grid, RAW and EXIF reads, and placeholder panels for Develop, Print, Slideshow, and Web. Map, Book, and the module bar exist in the local working tree and are not the baseline on `main`.
+`main` currently holds the v1 Python/PyQt6 codebase, which remains green in CI until Story `V2-1.1` archives it into `legacy-v1/` and scaffolds the Swift 6 multi-package workspace.
