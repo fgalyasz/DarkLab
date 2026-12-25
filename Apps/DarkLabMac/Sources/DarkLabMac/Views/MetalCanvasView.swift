@@ -52,6 +52,7 @@ public struct HistogramOverlayView: View {
 public struct MetalCanvasView: NSViewRepresentable {
     public let originalImage: CIImage?
     public let renderedImage: CIImage?
+    public let renderRevision: Int
     public let showBeforeAfter: Bool
     public let splitPosition: Double
     public let zoomActualSize: Bool
@@ -59,12 +60,14 @@ public struct MetalCanvasView: NSViewRepresentable {
     public init(
         originalImage: CIImage?,
         renderedImage: CIImage?,
+        renderRevision: Int = 0,
         showBeforeAfter: Bool,
         splitPosition: Double,
         zoomActualSize: Bool
     ) {
         self.originalImage = originalImage
         self.renderedImage = renderedImage
+        self.renderRevision = renderRevision
         self.showBeforeAfter = showBeforeAfter
         self.splitPosition = splitPosition
         self.zoomActualSize = zoomActualSize
@@ -76,7 +79,8 @@ public struct MetalCanvasView: NSViewRepresentable {
         let view = MTKView()
         view.device = MetalKernelLibrary.shared.device
         view.framebufferOnly = false
-        view.enableSetNeedsDisplay = true
+        view.autoResizeDrawable = true
+        view.enableSetNeedsDisplay = false
         view.isPaused = true
         view.colorPixelFormat = .bgra8Unorm
         view.clearColor = MTLClearColor(red: 0.086, green: 0.086, blue: 0.098, alpha: 1.0)
@@ -90,7 +94,10 @@ public struct MetalCanvasView: NSViewRepresentable {
         context.coordinator.showBeforeAfter = showBeforeAfter
         context.coordinator.splitPosition = splitPosition
         context.coordinator.zoomActualSize = zoomActualSize
-        nsView.setNeedsDisplay(nsView.bounds)
+        nsView.needsDisplay = true
+        if nsView.drawableSize.width > 0, nsView.drawableSize.height > 0 {
+            nsView.draw()
+        }
     }
 
     public final class Coordinator: NSObject, MTKViewDelegate {
@@ -101,7 +108,11 @@ public struct MetalCanvasView: NSViewRepresentable {
         var zoomActualSize = false
         private let commandQueue = MetalKernelLibrary.shared.device?.makeCommandQueue()
 
-        public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+        public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+            if size.width > 0, size.height > 0 {
+                view.draw()
+            }
+        }
 
         public func draw(in view: MTKView) {
             guard let drawable = view.currentDrawable,
