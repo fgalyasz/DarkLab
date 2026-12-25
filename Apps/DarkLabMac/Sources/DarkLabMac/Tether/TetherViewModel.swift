@@ -383,10 +383,9 @@ public final class TetherViewModel {
         }
         frameCounter &+= 1
         if frameCounter % 5 == 0 {
-            let ci = CIImage(cgImage: cg)
             histogramTask?.cancel()
             histogramTask = Task.detached(priority: .utility) {
-                let h = HistogramCalculator.compute(ci)
+                let h = HistogramCalculator.compute(CIImage(cgImage: cg))
                 await MainActor.run { self.histogram = h }
             }
         }
