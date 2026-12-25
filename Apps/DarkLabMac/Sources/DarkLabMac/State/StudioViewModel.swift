@@ -1,0 +1,285 @@
+import AppKit
+import CoreImage
+import DarkLabAI
+import DarkLabCore
+import DarkLabPhotos
+import DarkLabRender
+import Foundation
+import Observation
+
+public enum LibrarySourceKind: Equatable, Sendable {
+    case applePhotos(collectionId: String, title: String)
+    case localFolder(URL)
+    case demoShoot
+}
+
+public enum StudioWorkspaceMode: String, Equatable, Sendable {
+    case library
+    case develop
+}
+
+@MainActor
+@Observable
+public final class StudioViewModel {
+    public var permissionState: PhotoPermissionState = .notDetermined
+    public var collections: [PhotoCollectionItem] = []
+    public var localFolders: [URL] = []
+    public var activeSource: LibrarySourceKind = .demoShoot
+    public var workspaceMode: StudioWorkspaceMode = .library
+
+    public var assets: [PhotoAssetItem] = []
+    public var selectedAssetIds: Set<String> = []
+    public var activeAssetId: String?
+
+    public var recipesByAssetId: [String: EditRecipe] = [:]
+    public var historyByAssetId: [String: EditHistoryStack] = [:]
+    public var snapshotsByAssetId: [String: [EditSnapshot]] = [:]
+    public var cullResultsByAssetId: [String: CullResult] = [:]
+    public var thumbnails: [String: CGImage] = [:]
+
+    public var activeOriginalCI: CIImage?
+    public var renderedCI: CIImage?
+    public var histogram: RGBHistogram = .empty
+    public var showBeforeAfter = false
+    public var splitPosition: Double = 0.5
+    public var showClipping = false
+    public var zoomActualSize = false
+
+    public var clipboardRecipe: EditRecipe?
+    public var autoSyncEnabled = false
+    public var isBusy = false
+    public var statusBanner: String?
+
+    public var showSmartCullSheet = false
+    public var showToneMatchSheet = false
+    public var showStyleMatchSheet = false
+    public var showBatchCropSheet = false
+    public var showPrintExportSheet = false
+
+    private var activeSession: LoadedEditingSession?
+    private let photoRepo: PhotoLibraryProviding
+
+    public init(photoRepo: PhotoLibraryProviding = PhotoLibraryRepository.shared) {
+        self.photoRepo = photoRepo
+        self.localFolders = BookmarkStore.restoreFolders()
+    }
+
+    public var activeAsset: PhotoAssetItem? {
+        assets.first { $0.id == activeAssetId }
+    }
+
+    public var activeRecipe: EditRecipe {
+        guard let id = activeAssetId else { return .identity }
+        return recipesByAssetId[id] ?? .identity
+    }
+
+    public var selectedAssets: [PhotoAssetItem] {
+        let sel = assets.filter { selectedAssetIds.contains($0.id) }
+        if !sel.isEmpty { return sel }
+        if let active = activeAsset { return [active] }
+        return Array(assets.prefix(4))
+    }
+
+    public func bootstrap() async {
+        permissionState = photoRepo.authorizationState()
+        if permissionState == .authorized || permissionState == .limited {
+            collections = await photoRepo.fetchCollections()
+            if let recents = collections.first {
+                await selectSource(.applePhotos(collectionId: recents.id, title: recents.title))
+                return
+            }
+        }
+        await selectSource(.demoShoot)
+    }
+
+    public func requestPhotosPermission() async {
+        permissionState = await photoRepo.requestAuthorization()
+        if permissionState == .authorized || permissionState == .limited {
+            collections = await photoRepo.fetchCollections()
+            if let recents = collections.first {
+                await selectSource(.applePhotos(collectionId: recents.id, title: recents.title))
+            }
+        }
+    }
+
+    public func openLocalFolderPanel() async {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try? BookmarkStore.saveFolder(url)
+        if !localFolders.contains(url) { localFolders.append(url) }
+        await selectSource(.localFolder(url))
+    }
+
+    public func selectSource(_ source: LibrarySourceKind) async {
+        activeSource = source
+        isBusy = true
+        defer { isBusy = false }
+        switch source {
+        case .demoShoot:
+            assets = SampleShootGenerator.ensureDemoShoot()
+        case .localFolder(let url):
+            assets = (try? LocalFolderSource.scan(folderURL: url)) ?? []
+        case .applePhotos(let cid, _):
+            assets = await photoRepo.fetchAssets(in: cid)
+        }
+        selectedAssetIds = assets.first.map { [$0.id] } ?? []
+        if let first = assets.first {
+            await openAsset(first, enterDevelop: false)
+        }
+        await loadThumbnails(for: Array(assets.prefix(40)))
+    }
+
+    private func loadThumbnails(for list: [PhotoAssetItem]) async {
+        for item in list {
+            if thumbnails[item.id] != nil { continue }
+            if let url = item.localURL, let ci = CIImage(contentsOf: url) {
+                let scale = min(1.0, 260.0 / max(ci.extent.width, ci.extent.height))
+                let small = ci.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                if let cg = MetalKernelLibrary.shared.ciContext.createCGImage(small, from: small.extent) {
+                    thumbnails[item.id] = cg
+                }
+            } else if let cg = await photoRepo.loadThumbnail(for: item.id, targetSize: CGSize(width: 260, height: 260)) {
+                thumbnails[item.id] = cg
+            }
+        }
+    }
+
+    public func openAsset(_ asset: PhotoAssetItem, enterDevelop: Bool = true) async {
+        activeAssetId = asset.id
+        if enterDevelop { workspaceMode = .develop }
+        if let url = asset.localURL {
+            activeSession = nil
+            activeOriginalCI = CIImage(contentsOf: url)
+            let loaded = (try? SidecarRecipeStore.load(for: url)) ?? recipesByAssetId[asset.id] ?? .identity
+            setInitialRecipe(loaded, for: asset.id)
+        } else if let session = try? await AssetEditingLoader.loadEditingSession(for: asset.id) {
+            activeSession = session
+            if let fullURL = session.fullSizeImageURL {
+                activeOriginalCI = CIImage(contentsOf: fullURL)
+            }
+            let recipe = recipesByAssetId[asset.id] ?? session.recipe
+            setInitialRecipe(recipe, for: asset.id)
+        }
+        reRenderActive()
+    }
+
+    private func setInitialRecipe(_ recipe: EditRecipe, for id: String) {
+        if recipesByAssetId[id] == nil {
+            recipesByAssetId[id] = recipe
+        }
+        if historyByAssetId[id] == nil {
+            historyByAssetId[id] = EditHistoryStack(initial: recipe)
+        }
+    }
+
+    public func updateRecipe(_ recipe: EditRecipe, label: String = "Adjustment") {
+        guard let id = activeAssetId else { return }
+        recipesByAssetId[id] = recipe
+        var stack = historyByAssetId[id] ?? EditHistoryStack()
+        stack.push(recipe, label: label)
+        historyByAssetId[id] = stack
+        if autoSyncEnabled {
+            for targetId in selectedAssetIds where targetId != id {
+                recipesByAssetId[targetId] = recipe
+            }
+        }
+        reRenderActive()
+    }
+
+    public func reRenderActive() {
+        guard let orig = activeOriginalCI else {
+            renderedCI = nil
+            histogram = .empty
+            return
+        }
+        let out = RenderPipeline.render(orig, recipe: activeRecipe)
+        renderedCI = out
+        histogram = HistogramCalculator.compute(out)
+    }
+
+    public func undo() {
+        guard let id = activeAssetId, var stack = historyByAssetId[id], let prev = stack.undo() else { return }
+        historyByAssetId[id] = stack
+        recipesByAssetId[id] = prev
+        reRenderActive()
+    }
+
+    public func redo() {
+        guard let id = activeAssetId, var stack = historyByAssetId[id], let next = stack.redo() else { return }
+        historyByAssetId[id] = stack
+        recipesByAssetId[id] = next
+        reRenderActive()
+    }
+
+    public func resetActiveRecipe() {
+        updateRecipe(.identity, label: "Reset")
+    }
+
+    public func copyActiveRecipe() {
+        clipboardRecipe = activeRecipe
+        statusBanner = "Copied adjustments from \(activeAsset?.filename ?? "photo")"
+    }
+
+    public func pasteToSelection() {
+        guard let clip = clipboardRecipe else { return }
+        for asset in selectedAssets {
+            recipesByAssetId[asset.id] = clip
+        }
+        reRenderActive()
+        statusBanner = "Pasted adjustments to \(selectedAssets.count) photo(s)"
+    }
+
+    public func saveActive() async {
+        guard let asset = activeAsset else { return }
+        let recipe = activeRecipe
+        if let url = asset.localURL {
+            do {
+                try SidecarRecipeStore.save(recipe, for: url)
+                statusBanner = "Saved sidecar for \(asset.filename)"
+            } catch {
+                statusBanner = "Sidecar save failed: \(error.localizedDescription)"
+            }
+            return
+        }
+        guard let session = activeSession, let orig = activeOriginalCI else {
+            statusBanner = "No active Apple Photos editing session."
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let jpeg = try PrintExporter.renderData(orig, recipe: recipe, format: .jpeg, quality: 0.94)
+            try await AssetEditingSaver.shared.commit(session: session, renderedJPEGData: jpeg, recipe: recipe)
+            statusBanner = "Saved \(asset.filename) back to Apple Photos"
+        } catch {
+            statusBanner = "Apple Photos save failed: \(error.localizedDescription)"
+        }
+    }
+
+    public func runAIAutoDevelopOnSelection(naturalCamera: Bool = true) async {
+        isBusy = true
+        defer { isBusy = false }
+        for asset in selectedAssets {
+            if let cg = await loadCGImage(for: asset) {
+                let stats = SceneStatsExtractor.extract(from: cg)
+                let solved = AIAutoDevelopSolver.solve(stats: stats, naturalCamera: naturalCamera, strength: 1.0)
+                recipesByAssetId[asset.id] = solved
+                var stack = historyByAssetId[asset.id] ?? EditHistoryStack()
+                stack.push(solved, label: "AI Auto-Develop")
+                historyByAssetId[asset.id] = stack
+            }
+        }
+        reRenderActive()
+        statusBanner = "AI Auto-Develop applied to \(selectedAssets.count) photo(s)"
+    }
+
+    public func loadCGImage(for asset: PhotoAssetItem) async -> CGImage? {
+        if let url = asset.localURL, let ci = CIImage(contentsOf: url) {
+            return MetalKernelLibrary.shared.ciContext.createCGImage(ci, from: ci.extent)
+        }
+        return await photoRepo.loadThumbnail(for: asset.id, targetSize: CGSize(width: 1024, height: 1024))
+    }
+}

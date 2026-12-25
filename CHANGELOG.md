@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0 - 2026-12-25
+
+- **DarkLab v2 Native Apple-Ecosystem Studio (Swift 6 + SwiftUI + Metal / Core Image + PhotoKit + CoreML / Vision):**
+  - Native Apple Photos round-trip (`PhotoKit` `PHContentEditingInput` / `PHContentEditingOutput` + `PHAdjustmentData` v2.0) and optional local folder mode with `.darklab-edit.json` sidecars.
+  - 16-bit linear `RGBAh` render pipeline with White Balance, Basic Tone, Presence, Tone Curves, 8-Band HSL, 4-Way Color Grading, Local Semantic Masks, Detail, Vignette, and First-Class Organic Film Grain with 4 presets.
+  - 7 On-Device AI workflows: Smart AI Culling, AI Auto-Develop ("De-Smartphone"), Semantic Batch Tone Matching, Cohesive Batch Style Matching (7 curated looks + Reference Match), Uniform Aspect-Ratio Smart AI Batch Crop, Organic Film Grain, and Tiled AI Super Resolution (2x/4x) with A4/A3 300 DPI Print Readiness.
+  - Native GitHub Releases Auto-Updater (`DarkLabRelease`) and signed macOS 15+ `DarkLab.dmg` installer.
+
 ## Unreleased
 
 - Navigator previews in Develop and Library now scale strictly inside `contentsRect()` with fixed Navigator height and `Ignored` horizontal size policy, preventing the Navigator image and left panel column from growing on repeated History clicks or preview repaints (FR-120).

@@ -1,4 +1,70 @@
+import AppKit
+import DarkLabAI
+import DarkLabCore
+import DarkLabRender
+import Metal
+import SwiftUI
+
 @main
-struct DarkLabMain {
-    static func main() {}
+struct DarkLabMacApp: App {
+    @State private var vm = StudioViewModel()
+    @State private var updateVM = UpdateViewModel()
+
+    init() {
+        if CommandLine.arguments.contains("--smoke-verify") {
+            let dev = MTLCreateSystemDefaultDevice()?.name ?? "none"
+            let demo = SampleShootGenerator.ensureDemoShoot()
+            print("DARKLAB_SMOKE_OK metal=\(dev) demoCount=\(demo.count)")
+            exit(0)
+        }
+        if let idx = CommandLine.arguments.firstIndex(of: "--render-verify"),
+           idx + 1 < CommandLine.arguments.count {
+            Self.runRenderVerify(outDir: URL(fileURLWithPath: CommandLine.arguments[idx + 1]))
+            exit(0)
+        }
+    }
+
+    private static func runRenderVerify(outDir: URL) {
+        let demo = SampleShootGenerator.ensureDemoShoot()
+        guard let url = demo.dropFirst(2).first?.localURL,
+              let ci = CIImage(contentsOf: url),
+              let cg = MetalKernelLibrary.shared.ciContext.createCGImage(ci, from: ci.extent) else {
+            exit(1)
+        }
+        let stats = SceneStatsExtractor.extract(from: cg)
+        var recipe = AIAutoDevelopSolver.solve(stats: stats, naturalCamera: true, strength: 0.9)
+        recipe = StyleApplier.apply(style: CuratedLooks.vintageWarmFilm, to: recipe, intensity: 0.75, protectSkinTones: true)
+        let anchors = CropAnchorDetector.detect(in: cg)
+        recipe.geometry = SmartCropSolver.solve(anchors: anchors, imageAspect: 1600.0 / 1200.0, targetAspect: 0.8, rule: .ruleOfThirds)
+        let rendered = RenderPipeline.render(ci, recipe: recipe)
+        let upscaled = TiledSuperResEngine.upscale(rendered, scale: .x2, deSmartphone: true)
+        try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        try? PrintExporter.export(ci, recipe: .identity, format: .png, to: outDir.appendingPathComponent("verify_before.png"))
+        try? PrintExporter.export(upscaled, recipe: .identity, format: .png, to: outDir.appendingPathComponent("verify_after.png"))
+        print("VISUAL_VERIFY_OK before=\(ci.extent.size) after=\(upscaled.extent.size)")
+    }
+
+    var body: some Scene {
+        WindowGroup("DarkLab") {
+            StudioRootView(vm: vm, updateVM: updateVM)
+                .preferredColorScheme(.dark)
+                .frame(minWidth: 1080, minHeight: 720)
+        }
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    Task { await updateVM.checkManually() }
+                }
+            }
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo") { vm.undo() }.keyboardShortcut("z", modifiers: .command)
+                Button("Redo") { vm.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
+            }
+            CommandGroup(after: .saveItem) {
+                Button("Save Back to Apple Photos / Sidecar") {
+                    Task { await vm.saveActive() }
+                }.keyboardShortcut("s", modifiers: .command)
+            }
+        }
+    }
 }
