@@ -96,31 +96,38 @@ final class DarkLabRenderTests: XCTestCase {
         let blackColor = CIColor(red: 2.0 / 255.0, green: 2.0 / 255.0, blue: 2.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
         let darkColor = CIColor(red: 24.0 / 255.0, green: 24.0 / 255.0, blue: 24.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
         let midDarkColor = CIColor(red: 48.0 / 255.0, green: 48.0 / 255.0, blue: 48.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
-        let brightColor = CIColor(red: 200.0 / 255.0, green: 200.0 / 255.0, blue: 200.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
+        let lightColor = CIColor(red: 195.0 / 255.0, green: 195.0 / 255.0, blue: 195.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
+        let highlightColor = CIColor(red: 230.0 / 255.0, green: 230.0 / 255.0, blue: 230.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
         let blackPatch = CIImage(color: blackColor).cropped(to: CGRect(x: 0, y: 0, width: 48, height: 48))
         let darkPatch = CIImage(color: darkColor).cropped(to: CGRect(x: 0, y: 0, width: 48, height: 48))
         let midDarkPatch = CIImage(color: midDarkColor).cropped(to: CGRect(x: 0, y: 0, width: 48, height: 48))
-        let brightPatch = CIImage(color: brightColor).cropped(to: CGRect(x: 0, y: 0, width: 48, height: 48))
+        let lightPatch = CIImage(color: lightColor).cropped(to: CGRect(x: 0, y: 0, width: 48, height: 48))
+        let highlightPatch = CIImage(color: highlightColor).cropped(to: CGRect(x: 0, y: 0, width: 48, height: 48))
 
         var autoRecipe = EditRecipe.identity
-        autoRecipe.tone = ToneSettings(exposure: 0.15, contrast: 0.22, highlights: -0.08, shadows: 0.24, whites: 0.18, blacks: -0.06)
+        autoRecipe.tone = ToneSettings(exposure: 0.08, contrast: 0.20, highlights: -0.26, shadows: 0.20, whites: 0.04, blacks: -0.06)
         autoRecipe.filmGrain = FilmGrainPreset.naturalSensor.settings
 
         let renderedBlack = RenderPipeline.render(blackPatch, recipe: autoRecipe)
         let renderedDark = RenderPipeline.render(darkPatch, recipe: autoRecipe)
         let renderedMidDark = RenderPipeline.render(midDarkPatch, recipe: autoRecipe)
-        let renderedBright = RenderPipeline.render(brightPatch, recipe: autoRecipe)
+        let renderedLight = RenderPipeline.render(lightPatch, recipe: autoRecipe)
+        let renderedHighlight = RenderPipeline.render(highlightPatch, recipe: autoRecipe)
 
         let meanBlack = meanRGBA(renderedBlack)
         let meanDark = meanRGBA(renderedDark)
         let meanMidDark = meanRGBA(renderedMidDark)
-        let meanBright = meanRGBA(renderedBright)
-        let hist = HistogramCalculator.compute(renderedDark)
+        let meanLight = meanRGBA(renderedLight)
+        let meanHighlight = meanRGBA(renderedHighlight)
+        let histDark = HistogramCalculator.compute(renderedDark)
+        let histHighlight = HistogramCalculator.compute(renderedHighlight)
 
         XCTAssertLessThan(meanBlack.0, 0.04)
         XCTAssertGreaterThan(meanDark.0, 0.05)
-        XCTAssertEqual(hist.shadowClippedRatio, 0.0, accuracy: 0.001)
+        XCTAssertEqual(histDark.shadowClippedRatio, 0.0, accuracy: 0.001)
         XCTAssertGreaterThan(meanMidDark.0 - meanDark.0, 0.04)
-        XCTAssertGreaterThan(meanBright.0 - meanDark.0, 0.65)
+        XCTAssertGreaterThan(meanHighlight.0 - meanLight.0, 0.11)
+        XCTAssertEqual(histHighlight.highlightClippedRatio, 0.0, accuracy: 0.001)
+        XCTAssertGreaterThan(meanHighlight.0 - meanDark.0, 0.72)
     }
 }
