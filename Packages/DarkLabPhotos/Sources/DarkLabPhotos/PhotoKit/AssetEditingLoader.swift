@@ -1,0 +1,48 @@
+import DarkLabCore
+import Foundation
+@preconcurrency import Photos
+
+public enum AssetEditingLoadError: Error, Equatable, Sendable {
+    case assetNotFound
+    case failedToRequestInput(String)
+}
+
+public enum AssetEditingLoader {
+    public static func loadEditingSession(
+        for assetId: String,
+        progress: (@Sendable (Double) -> Void)? = nil
+    ) async throws -> LoadedEditingSession {
+        let fetch = PHAsset.fetchAssets(withLocalIdentifiers: [assetId], options: nil)
+        guard let asset = fetch.firstObject else { throw AssetEditingLoadError.assetNotFound }
+        return try await withCheckedThrowingContinuation { cont in
+            let opts = PHContentEditingInputRequestOptions()
+            opts.isNetworkAccessAllowed = true
+            opts.canHandleAdjustmentData = { AdjustmentDataCodec.canHandle($0) }
+            opts.progressHandler = { val, _ in progress?(val) }
+            asset.requestContentEditingInput(with: opts) { input, info in
+                guard let input else {
+                    let msg = (info[PHContentEditingInputErrorKey] as? Error)?.localizedDescription ?? "Unknown error"
+                    cont.resume(throwing: AssetEditingLoadError.failedToRequestInput(msg))
+                    return
+                }
+                let (recipe, external) = extractRecipe(from: input.adjustmentData)
+                cont.resume(returning: LoadedEditingSession(
+                    assetId: assetId,
+                    displaySizeImageURL: nil,
+                    fullSizeImageURL: input.fullSizeImageURL,
+                    recipe: recipe,
+                    hasExternalEdits: external,
+                    editingInput: input
+                ))
+            }
+        }
+    }
+
+    public static func extractRecipe(from adjustmentData: PHAdjustmentData?) -> (EditRecipe, Bool) {
+        guard let data = adjustmentData else { return (.identity, false) }
+        if AdjustmentDataCodec.canHandle(data), let decoded = try? AdjustmentDataCodec.decode(data) {
+            return (decoded, false)
+        }
+        return (.identity, true)
+    }
+}
