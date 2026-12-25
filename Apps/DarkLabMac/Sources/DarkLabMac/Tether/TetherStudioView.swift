@@ -42,6 +42,7 @@ public struct TetherStudioView: View {
                     zebraHighlights: tetherVM.zebraHighlights,
                     gridKind: tetherVM.gridKind,
                     countdownSeconds: tetherVM.countdownSeconds,
+                    isContinuityFallback: tetherVM.sourceKind == .continuityFallback,
                     onTapFocus: { pt, shift in
                         tetherVM.handleCanvasTap(at: pt, isExposureOnly: shift)
                     }
@@ -49,6 +50,8 @@ public struct TetherStudioView: View {
                 Divider()
                 tetherFilmstrip
             }
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .clipped()
             Divider()
             TetherInspectorView(tetherVM: tetherVM)
         }

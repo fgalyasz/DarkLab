@@ -27,6 +27,7 @@ public struct TetherCanvasView: View {
     public let zebraHighlights: Bool
     public let gridKind: TetherGridKind
     public let countdownSeconds: Int?
+    public let isContinuityFallback: Bool
     public let onTapFocus: (NormalizedPoint, Bool) -> Void
 
     public init(
@@ -45,6 +46,7 @@ public struct TetherCanvasView: View {
         zebraHighlights: Bool,
         gridKind: TetherGridKind,
         countdownSeconds: Int?,
+        isContinuityFallback: Bool = false,
         onTapFocus: @escaping (NormalizedPoint, Bool) -> Void
     ) {
         self.previewCG = previewCG
@@ -62,6 +64,7 @@ public struct TetherCanvasView: View {
         self.zebraHighlights = zebraHighlights
         self.gridKind = gridKind
         self.countdownSeconds = countdownSeconds
+        self.isContinuityFallback = isContinuityFallback
         self.onTapFocus = onTapFocus
     }
 
@@ -123,6 +126,8 @@ public struct TetherCanvasView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
             viewfinderHUDBar
         }
     }
@@ -259,12 +264,30 @@ public struct TetherCanvasView: View {
     }
 
     private var viewfinderHUDBar: some View {
+        if isContinuityFallback {
+            return AnyView(
+                HStack(spacing: 12) {
+                    Text("CONTINUITY")
+                        .font(.caption.monospaced().bold())
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color(red: 0.83, green: 0.64, blue: 0.35).opacity(0.25), in: RoundedRectangle(cornerRadius: 4))
+                    Text("Preview Only · Mac Eye AF / Loupe / Peaking / Zebra / Shutter active")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Color(red: 0.08, green: 0.08, blue: 0.10))
+            )
+        }
         let lens = capabilities.lenses.first(where: { $0.id == settings.lensId })
         let focal = lens.map { "\($0.focalLengthMM)mm" } ?? "24mm"
         let apertureText = settings.portrait.isEnabled
             ? "Portrait \(ApertureStopTable.format(settings.portrait.simulatedAperture))"
             : ApertureStopTable.format(telemetry.physicalAperture)
-        return HStack(spacing: 14) {
+        return AnyView(HStack(spacing: 14) {
             Text(settings.exposureMode.shortCode)
                 .font(.caption.monospaced().bold())
                 .padding(.horizontal, 7)
@@ -287,6 +310,6 @@ public struct TetherCanvasView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
-        .background(Color(red: 0.08, green: 0.08, blue: 0.10))
+        .background(Color(red: 0.08, green: 0.08, blue: 0.10)))
     }
 }
