@@ -93,29 +93,34 @@ final class DarkLabRenderTests: XCTestCase {
 
     func testContrastAndAutoDevelopPreserveShadowDetail() throws {
         let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+        let blackColor = CIColor(red: 2.0 / 255.0, green: 2.0 / 255.0, blue: 2.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
         let darkColor = CIColor(red: 24.0 / 255.0, green: 24.0 / 255.0, blue: 24.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
         let midDarkColor = CIColor(red: 48.0 / 255.0, green: 48.0 / 255.0, blue: 48.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
+        let brightColor = CIColor(red: 200.0 / 255.0, green: 200.0 / 255.0, blue: 200.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
+        let blackPatch = CIImage(color: blackColor).cropped(to: CGRect(x: 0, y: 0, width: 48, height: 48))
         let darkPatch = CIImage(color: darkColor).cropped(to: CGRect(x: 0, y: 0, width: 48, height: 48))
         let midDarkPatch = CIImage(color: midDarkColor).cropped(to: CGRect(x: 0, y: 0, width: 48, height: 48))
+        let brightPatch = CIImage(color: brightColor).cropped(to: CGRect(x: 0, y: 0, width: 48, height: 48))
 
         var autoRecipe = EditRecipe.identity
-        autoRecipe.tone = ToneSettings(exposure: 0.20, contrast: 0.10, highlights: -0.15, shadows: 0.28, whites: 0.06, blacks: 0.10)
+        autoRecipe.tone = ToneSettings(exposure: 0.15, contrast: 0.22, highlights: -0.08, shadows: 0.24, whites: 0.18, blacks: -0.06)
         autoRecipe.filmGrain = FilmGrainPreset.naturalSensor.settings
 
+        let renderedBlack = RenderPipeline.render(blackPatch, recipe: autoRecipe)
         let renderedDark = RenderPipeline.render(darkPatch, recipe: autoRecipe)
         let renderedMidDark = RenderPipeline.render(midDarkPatch, recipe: autoRecipe)
+        let renderedBright = RenderPipeline.render(brightPatch, recipe: autoRecipe)
+
+        let meanBlack = meanRGBA(renderedBlack)
         let meanDark = meanRGBA(renderedDark)
         let meanMidDark = meanRGBA(renderedMidDark)
+        let meanBright = meanRGBA(renderedBright)
         let hist = HistogramCalculator.compute(renderedDark)
 
-        XCTAssertGreaterThan(meanDark.0, 0.08)
+        XCTAssertLessThan(meanBlack.0, 0.04)
+        XCTAssertGreaterThan(meanDark.0, 0.05)
         XCTAssertEqual(hist.shadowClippedRatio, 0.0, accuracy: 0.001)
         XCTAssertGreaterThan(meanMidDark.0 - meanDark.0, 0.04)
-
-        var contrastRecipe = EditRecipe.identity
-        contrastRecipe.tone.contrast = 0.25
-        contrastRecipe.tone.blacks = -0.06
-        let meanContrast = meanRGBA(RenderPipeline.render(darkPatch, recipe: contrastRecipe))
-        XCTAssertGreaterThan(meanContrast.0, 0.04)
+        XCTAssertGreaterThan(meanBright.0 - meanDark.0, 0.65)
     }
 }

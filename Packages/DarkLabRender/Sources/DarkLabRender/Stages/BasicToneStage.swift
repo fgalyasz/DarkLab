@@ -13,7 +13,7 @@ public enum BasicToneStage {
            let f = CIFilter(name: "CIHighlightShadowAdjust") {
             f.setValue(out, forKey: kCIInputImageKey)
             f.setValue(min(max(1.0 + min(tone.highlights, 0) * 0.85, 0.1), 1.0), forKey: "inputHighlightAmount")
-            f.setValue(min(max(tone.shadows * 0.90, -0.85), 1.0), forKey: "inputShadowAmount")
+            f.setValue(min(max(tone.shadows * 0.72, -0.75), 0.90), forKey: "inputShadowAmount")
             out = f.outputImage ?? out
         }
         if abs(tone.contrast) > 0.001 || abs(tone.whites) > 0.001
@@ -30,11 +30,11 @@ public enum BasicToneStage {
         let b = tone.blacks
         let w = tone.whites
         let hPos = max(tone.highlights, 0)
-        let y0 = b > 0 ? clamp(b * 0.12, 0.0, 0.15) : 0.0
-        let y1 = max(clamp(0.25 - c * 0.06 + b * 0.14, 0.06, 0.45), y0 + 0.04)
-        let y2 = max(clamp(0.50 + hPos * 0.05 + (w + b) * 0.03, 0.30, 0.72), y1 + 0.05)
-        let y3 = max(clamp(0.75 + c * 0.06 + w * 0.14 + hPos * 0.14, 0.55, 0.96), y2 + 0.05)
-        let y4 = max(clamp(1.0 + min(w, 0) * 0.10, 0.85, 1.0), min(y3 + 0.03, 1.0))
+        let y0 = 0.0
+        let y1 = clamp(0.25 - c * 0.13 + b * 0.14, 0.06, 0.45)
+        let y2 = max(clamp(0.50 + hPos * 0.05 + (w + b) * 0.02, 0.30, 0.72), y1 + 0.06)
+        let y3 = max(clamp(0.75 + c * 0.13 + w * 0.16 + hPos * 0.14, 0.55, 0.96), y2 + 0.06)
+        let y4 = max(clamp(1.0 + min(w, 0) * 0.08, 0.88, 1.0), min(y3 + 0.03, 1.0))
         f.setValue(srgb, forKey: kCIInputImageKey)
         f.setValue(CIVector(x: 0.0, y: y0), forKey: "inputPoint0")
         f.setValue(CIVector(x: 0.25, y: y1), forKey: "inputPoint1")
