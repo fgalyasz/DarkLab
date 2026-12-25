@@ -126,4 +126,13 @@ final class DarkLabMacTests: XCTestCase {
         XCTAssertEqual(vm.renderRevision, revStart + 50)
         XCTAssertLessThan(elapsedMs, 250.0)
     }
+
+    func testEnsureThumbnailProducesRetinaResolution() async throws {
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        await vm.bootstrap()
+        let first = try XCTUnwrap(vm.assets.first)
+        await vm.ensureThumbnail(for: first)
+        let cg = try XCTUnwrap(vm.thumbnails[first.id])
+        XCTAssertGreaterThanOrEqual(max(cg.width, cg.height), 400)
+    }
 }

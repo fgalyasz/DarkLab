@@ -164,12 +164,12 @@ public final class StudioViewModel {
         if let url = asset.localURL {
             let cg: CGImage? = await Task.detached(priority: .utility) {
                 guard let ci = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else { return nil }
-                let scale = min(1.0, 260.0 / max(ci.extent.width, ci.extent.height))
+                let scale = min(1.0, 560.0 / max(ci.extent.width, ci.extent.height))
                 let small = ci.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
                 return MetalKernelLibrary.shared.ciContext.createCGImage(small, from: small.extent)
             }.value
             if let cg { thumbnails[asset.id] = cg }
-        } else if let cg = await photoRepo.loadThumbnail(for: asset.id, targetSize: CGSize(width: 260, height: 260)) {
+        } else if let cg = await photoRepo.loadThumbnail(for: asset.id, targetSize: CGSize(width: 560, height: 560)) {
             thumbnails[asset.id] = cg
         }
     }
