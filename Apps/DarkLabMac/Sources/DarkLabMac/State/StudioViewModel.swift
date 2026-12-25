@@ -16,6 +16,7 @@ public enum LibrarySourceKind: Equatable, Sendable {
 public enum StudioWorkspaceMode: String, Equatable, Sendable {
     case library
     case develop
+    case tether
 }
 
 @MainActor
