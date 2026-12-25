@@ -12,6 +12,7 @@ public protocol PhotoLibraryProviding: Sendable {
 
 public final class PhotoLibraryRepository: PhotoLibraryProviding, @unchecked Sendable {
     public static let shared = PhotoLibraryRepository()
+    private let imageManager = PHCachingImageManager()
 
     public init() {}
 
@@ -50,18 +51,17 @@ public final class PhotoLibraryRepository: PhotoLibraryProviding, @unchecked Sen
     public func loadThumbnail(for assetId: String, targetSize: CGSize) async -> CGImage? {
         let fetch = PHAsset.fetchAssets(withLocalIdentifiers: [assetId], options: nil)
         guard let asset = fetch.firstObject else { return nil }
-        let isGridThumb = max(targetSize.width, targetSize.height) <= 320
         return await withCheckedContinuation { cont in
             let opts = PHImageRequestOptions()
-            opts.deliveryMode = isGridThumb ? .fastFormat : .highQualityFormat
-            opts.isNetworkAccessAllowed = !isGridThumb
+            opts.deliveryMode = .highQualityFormat
+            opts.isNetworkAccessAllowed = true
             opts.resizeMode = .fast
             nonisolated(unsafe) var resumed = false
-            PHImageManager.default().requestImage(for: asset, targetSize: targetSize, contentMode: .aspectFill, options: opts) { img, info in
+            imageManager.requestImage(for: asset, targetSize: targetSize, contentMode: .aspectFill, options: opts) { img, info in
                 let degraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
                 let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
                 let hasError = info?[PHImageErrorKey] != nil
-                guard !resumed, (isGridThumb || cancelled || hasError || !degraded) else { return }
+                guard !resumed, (cancelled || hasError || !degraded) else { return }
                 resumed = true
                 cont.resume(returning: img?.cgImage(forProposedRect: nil, context: nil, hints: nil))
             }

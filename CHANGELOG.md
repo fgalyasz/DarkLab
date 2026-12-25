@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.3 - 2026-12-25
+
+- **Crisp Retina Photos Grid Thumbnails & Card Containment:**
+  - Switched `PhotoLibraryRepository.loadThumbnail` to `PHCachingImageManager` with `.highQualityFormat` + `isNetworkAccessAllowed = true` so grid thumbnails never settle on degraded micro-thumbnails.
+  - Bumped grid thumbnail decode target from 260 px to 560 px (2x Retina) in `StudioViewModel.ensureThumbnail`.
+  - Contained `LibraryGridView` cards inside `Color.white.opacity(0.05).frame(height: 155).overlay { ... }.clipped()` with `Image(decorative:scale: 2.0).interpolation(.high)` so portrait thumbnails never bleed horizontally.
+  - Formatted raw 36-char UUID filenames in `LibraryGridView` as readable `yyyy-MM-dd HH:mm` capture timestamps when `creationDate` is available.
+
 ## 2.0.2 - 2026-12-25
 
 - **60fps Develop & Instant Apple Photos Grid Performance Fix:**

@@ -63,9 +63,11 @@ public struct LibraryGridView: View {
         let cull = vm.cullResultsByAssetId[asset.id]
         return VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .topTrailing) {
-                thumbnailImage(for: asset)
-                    .frame(height: 145)
-                    .frame(maxWidth: .infinity)
+                Color.white.opacity(0.05)
+                    .frame(height: 155)
+                    .overlay {
+                        thumbnailImage(for: asset)
+                    }
                     .clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 HStack(spacing: 4) {
@@ -75,7 +77,7 @@ public struct LibraryGridView: View {
                 .padding(6)
             }
             HStack {
-                Text(asset.filename)
+                Text(displayLabel(for: asset))
                     .font(.caption)
                     .lineLimit(1)
                 Spacer()
@@ -109,8 +111,9 @@ public struct LibraryGridView: View {
     @ViewBuilder
     private func thumbnailImage(for asset: PhotoAssetItem) -> some View {
         if let cg = vm.thumbnails[asset.id] {
-            Image(decorative: cg, scale: 1.0)
+            Image(decorative: cg, scale: 2.0)
                 .resizable()
+                .interpolation(.high)
                 .aspectRatio(contentMode: .fill)
         } else {
             Rectangle()
@@ -118,6 +121,21 @@ public struct LibraryGridView: View {
                 .overlay(ProgressView().controlSize(.small))
         }
     }
+
+    private func displayLabel(for asset: PhotoAssetItem) -> String {
+        let stem = (asset.filename as NSString).deletingPathExtension
+        let isUUID = stem.count == 36 && stem.split(separator: "-").map(\.count) == [8, 4, 4, 4, 12]
+        if isUUID {
+            return Self.dateFormatter.string(from: asset.creationDate)
+        }
+        return asset.filename
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f
+    }()
 
     private func badge(_ text: String, color: Color) -> some View {
         Text(text)
