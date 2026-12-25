@@ -117,7 +117,7 @@ public struct InspectorView: View {
                     Button(preset.name.components(separatedBy: " ").first ?? preset.name) {
                         var r = vm.activeRecipe
                         r.filmGrain = preset.settings
-                        vm.updateRecipe(r, label: "Grain: \(preset.name)")
+                        vm.updateRecipe(r, label: "Grain: \(preset.name)", recordHistoryNow: true)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)

@@ -89,12 +89,21 @@ public struct MetalCanvasView: NSViewRepresentable {
     }
 
     public func updateNSView(_ nsView: MTKView, context: Context) {
-        context.coordinator.originalImage = originalImage
-        context.coordinator.renderedImage = renderedImage
-        context.coordinator.showBeforeAfter = showBeforeAfter
-        context.coordinator.splitPosition = splitPosition
-        context.coordinator.zoomActualSize = zoomActualSize
-        nsView.needsDisplay = true
+        let c = context.coordinator
+        let changed = c.lastDrawnRevision != renderRevision
+            || c.lastBeforeAfter != showBeforeAfter
+            || abs(c.lastSplit - splitPosition) > 0.001
+            || c.lastZoom != zoomActualSize
+        guard changed else { return }
+        c.originalImage = originalImage
+        c.renderedImage = renderedImage
+        c.showBeforeAfter = showBeforeAfter
+        c.splitPosition = splitPosition
+        c.zoomActualSize = zoomActualSize
+        c.lastDrawnRevision = renderRevision
+        c.lastBeforeAfter = showBeforeAfter
+        c.lastSplit = splitPosition
+        c.lastZoom = zoomActualSize
         if nsView.drawableSize.width > 0, nsView.drawableSize.height > 0 {
             nsView.draw()
         }
@@ -106,6 +115,10 @@ public struct MetalCanvasView: NSViewRepresentable {
         var showBeforeAfter = false
         var splitPosition = 0.5
         var zoomActualSize = false
+        var lastDrawnRevision = -1
+        var lastBeforeAfter = false
+        var lastSplit = -1.0
+        var lastZoom = false
         private let commandQueue = MetalKernelLibrary.shared.device?.makeCommandQueue()
 
         public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {

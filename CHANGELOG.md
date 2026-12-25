@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.2 - 2026-12-25
+
+- **60fps Develop & Instant Apple Photos Grid Performance Fix:**
+  - Pre-rasterized 1440 px interactive preview off the main thread so high-megapixel HEIC/ProRAW images never re-decode from disk on slider drags.
+  - Added single-entry 3D LUT caching in `HSLMixerStage` and `ColorGradingStage`, skipped slow bilateral `CINoiseReduction` during interactive preview dragging, and downscaled async `HistogramCalculator` to 128 px with 120 ms debouncing.
+  - Guarded `MetalCanvasView` to redraw only when `(renderRevision, showBeforeAfter, splitPosition, zoomActualSize)` changes, and debounced `EditHistoryStack` pushes (`250 ms`) during continuous drags.
+  - Moved `PhotoLibraryRepository` fetches off `@MainActor` with `fetchLimit = 250`, removed expensive per-asset `PHAssetResource.assetResources` XPC calls, switched grid thumbnails to lazy on-demand `.fastFormat` loading, and converted Develop filmstrip to `LazyHStack`.
+
 ## 2.0.1 - 2026-12-25
 
 - **Real-Time Develop Canvas & AI Auto-Develop Fixes:**

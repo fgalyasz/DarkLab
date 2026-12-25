@@ -105,4 +105,25 @@ final class DarkLabMacTests: XCTestCase {
         let afterBytes = try PrintExporter.renderData(afterImg, recipe: .identity, format: .png)
         XCTAssertNotEqual(beforeBytes, afterBytes)
     }
+
+    func test50ConsecutiveSliderUpdatesCompleteFast() async {
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        await vm.bootstrap()
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+        let revStart = vm.renderRevision
+        var r = EditRecipe.identity
+        r.hsl.orange.saturation = 0.25
+        r.colorGrading.shadows = ColorWheel(hue: 200, saturation: 0.2, luminance: 0)
+        r.filmGrain = FilmGrainPreset.portra400Fine.settings
+        r.detail.deSmartphoneHalo = 0.45
+        let t0 = CFAbsoluteTimeGetCurrent()
+        for i in 1...50 {
+            r.tone.exposure = Double(i) * 0.02
+            r.presence.dehaze = Double(i) * 0.01
+            vm.updateRecipe(r, label: "Drag")
+        }
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000
+        XCTAssertEqual(vm.renderRevision, revStart + 50)
+        XCTAssertLessThan(elapsedMs, 250.0)
+    }
 }

@@ -6,7 +6,8 @@ public enum RenderPipeline {
     public static func render(
         _ input: CIImage,
         recipe: EditRecipe,
-        resolvedMasks: [UUID: CIImage] = [:]
+        resolvedMasks: [UUID: CIImage] = [:],
+        interactivePreview: Bool = false
     ) -> CIImage {
         var img = GeometryStage.apply(input, geometry: recipe.geometry)
         img = WhiteBalanceStage.apply(img, wb: recipe.wb)
@@ -16,7 +17,7 @@ public enum RenderPipeline {
         img = HSLMixerStage.apply(img, hsl: recipe.hsl)
         img = ColorGradingStage.apply(img, grading: recipe.colorGrading)
         img = MaskCompositeStage.apply(img, masks: recipe.masks, resolvedMasks: resolvedMasks)
-        img = DetailStage.apply(img, detail: recipe.detail)
+        img = DetailStage.apply(img, detail: recipe.detail, interactivePreview: interactivePreview)
         img = VignetteStage.apply(img, vignette: recipe.vignette)
         img = FilmGrainStage.apply(img, settings: recipe.filmGrain)
         return img
