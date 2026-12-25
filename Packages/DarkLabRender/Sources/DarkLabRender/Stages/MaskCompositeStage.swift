@@ -32,10 +32,11 @@ public enum MaskCompositeStage {
             out = f.outputImage ?? out
         }
         if abs(mask.contrast) > 0.001 || abs(mask.saturation) > 0.001, let f = CIFilter(name: "CIColorControls") {
-            f.setValue(out, forKey: kCIInputImageKey)
+            let srgb = out.applyingFilter("CILinearToSRGBToneCurve")
+            f.setValue(srgb, forKey: kCIInputImageKey)
             f.setValue(1.0 + mask.contrast * 0.4 * mask.opacity, forKey: kCIInputContrastKey)
             f.setValue(max(1.0 + mask.saturation * mask.opacity, 0), forKey: kCIInputSaturationKey)
-            out = f.outputImage ?? out
+            out = (f.outputImage ?? srgb).applyingFilter("CISRGBToneCurveToLinear")
         }
         return out
     }

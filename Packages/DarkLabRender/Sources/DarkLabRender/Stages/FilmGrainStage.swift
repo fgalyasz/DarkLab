@@ -36,9 +36,11 @@ public enum FilmGrainStage {
     }
 
     private static func blendGrain(_ base: CIImage, grain: CIImage) -> CIImage {
-        guard let overlay = CIFilter(name: "CIOverlayBlendMode") else { return base }
-        overlay.setValue(grain, forKey: kCIInputImageKey)
-        overlay.setValue(base, forKey: kCIInputBackgroundImageKey)
-        return overlay.outputImage?.cropped(to: base.extent) ?? base
+        let srgb = base.applyingFilter("CILinearToSRGBToneCurve")
+        guard let softLight = CIFilter(name: "CISoftLightBlendMode") else { return base }
+        softLight.setValue(grain, forKey: kCIInputImageKey)
+        softLight.setValue(srgb, forKey: kCIInputBackgroundImageKey)
+        let blended = softLight.outputImage?.cropped(to: base.extent) ?? srgb
+        return blended.applyingFilter("CISRGBToneCurveToLinear")
     }
 }
