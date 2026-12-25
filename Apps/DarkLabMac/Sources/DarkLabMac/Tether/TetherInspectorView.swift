@@ -8,26 +8,40 @@ public struct TetherInspectorView: View {
         self.tetherVM = tetherVM
     }
 
+    private var supportsProHardwareControls: Bool {
+        tetherVM.sourceKind == .companion || tetherVM.sourceKind == .mockSimulator
+    }
+
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 connectionSection
                 Divider()
                 portraitSection
+                    .disabled(!supportsProHardwareControls)
+                    .opacity(supportsProHardwareControls ? 1.0 : 0.42)
                 Divider()
                 lensAndFormatSection
+                    .disabled(!supportsProHardwareControls)
+                    .opacity(supportsProHardwareControls ? 1.0 : 0.42)
                 Divider()
                 exposureSection
+                    .disabled(!supportsProHardwareControls)
+                    .opacity(supportsProHardwareControls ? 1.0 : 0.42)
                 Divider()
                 focusSection
                 Divider()
                 whiteBalanceAndLightSection
+                    .disabled(!supportsProHardwareControls)
+                    .opacity(supportsProHardwareControls ? 1.0 : 0.42)
                 Divider()
                 captureAndSaveSection
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
         }
-        .frame(width: 310)
+        .frame(width: 320)
+        .clipped()
         .background(Color(red: 0.11, green: 0.11, blue: 0.13))
     }
 
@@ -43,14 +57,28 @@ public struct TetherInspectorView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
             }
-            HStack(spacing: 8) {
-                Toggle("Blackout iPhone", isOn: Binding(
-                    get: { tetherVM.isBlackout },
-                    set: { _ in tetherVM.toggleBlackout() }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
+            if tetherVM.sourceKind == .continuityFallback {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Continuity Camera is preview-only. Install & pair DarkLab Tether iOS (Xcode USB) for ProRAW, Lenses, Portrait, Focus, Exposure, Flash & Blackout.")
+                        .font(.caption2)
+                        .foregroundStyle(Color(red: 0.95, green: 0.76, blue: 0.42))
+                    Button("Try Mock Pro Camera") {
+                        tetherVM.startMockProCamera()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                }
+                .padding(8)
+                .background(Color(red: 0.83, green: 0.64, blue: 0.35).opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
             }
+            Toggle("Blackout iPhone", isOn: Binding(
+                get: { tetherVM.isBlackout },
+                set: { _ in tetherVM.toggleBlackout() }
+            ))
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .disabled(!supportsProHardwareControls)
+            .opacity(supportsProHardwareControls ? 1.0 : 0.42)
         }
     }
 
@@ -132,6 +160,7 @@ public struct TetherInspectorView: View {
                 .labelsHidden()
             }
 
+            Text("Aspect Ratio").font(.caption).foregroundStyle(.secondary)
             Picker("Aspect", selection: Binding(
                 get: { tetherVM.settings.aspectRatio },
                 set: { ratio in tetherVM.updateSettings { $0.aspectRatio = ratio } }
@@ -140,6 +169,7 @@ public struct TetherInspectorView: View {
                     Text(ratio.rawValue).tag(ratio)
                 }
             }
+            .labelsHidden()
             .pickerStyle(.segmented)
         }
     }
@@ -155,6 +185,7 @@ public struct TetherInspectorView: View {
                     Text(mode.shortCode).tag(mode)
                 }
             }
+            .labelsHidden()
             .pickerStyle(.segmented)
 
             HStack {
@@ -249,15 +280,20 @@ public struct TetherInspectorView: View {
                 Text("Lock").tag(FocusMode.locked)
                 Text("MF").tag(FocusMode.manual)
             }
+            .labelsHidden()
             .pickerStyle(.segmented)
+            .disabled(!supportsProHardwareControls)
+            .opacity(supportsProHardwareControls ? 1.0 : 0.42)
+
             HStack(spacing: 8) {
                 Toggle("Loupe", isOn: $tetherVM.showLoupe).controlSize(.small)
                 Picker("", selection: $tetherVM.loupeScale) {
                     Text("2×").tag(2.0)
                     Text("4×").tag(4.0)
                 }
+                .labelsHidden()
                 .pickerStyle(.segmented)
-                .frame(width: 90)
+                .frame(width: 82)
                 Toggle("Peaking", isOn: $tetherVM.focusPeaking).controlSize(.small)
             }
             HStack(spacing: 8) {
@@ -281,6 +317,8 @@ public struct TetherInspectorView: View {
                     }
                 ), in: 0...1)
             }
+            .disabled(!supportsProHardwareControls)
+            .opacity(supportsProHardwareControls ? 1.0 : 0.42)
         }
     }
 
@@ -304,6 +342,7 @@ public struct TetherInspectorView: View {
                     ), in: 2500...10000)
                 }
             }
+            Text("Flash").font(.caption).foregroundStyle(.secondary)
             Picker("Flash", selection: Binding(
                 get: { tetherVM.settings.flashMode },
                 set: { f in tetherVM.updateSettings { $0.flashMode = f } }
@@ -312,6 +351,7 @@ public struct TetherInspectorView: View {
                     Text(f.rawValue.capitalized).tag(f)
                 }
             }
+            .labelsHidden()
             .pickerStyle(.segmented)
             if tetherVM.capabilities.hasTorch {
                 HStack {
@@ -335,6 +375,7 @@ public struct TetherInspectorView: View {
                 Text("AEB").tag(TriggerMode.aeb3Bracket)
                 Text("Int").tag(TriggerMode.intervalometer)
             }
+            .labelsHidden()
             .pickerStyle(.segmented)
 
             Picker("Save", selection: Binding(
@@ -344,6 +385,9 @@ public struct TetherInspectorView: View {
                 Text("iPhone Photos (iCloud)").tag(SaveTarget.iPhoneApplePhotos)
                 Text("Mac Photos (Direct)").tag(SaveTarget.macApplePhotosDirect)
             }
+            .disabled(!supportsProHardwareControls)
+            .opacity(supportsProHardwareControls ? 1.0 : 0.42)
+
             TextField("Album", text: Binding(
                 get: { tetherVM.settings.albumName },
                 set: { name in tetherVM.updateSettings { $0.albumName = name } }

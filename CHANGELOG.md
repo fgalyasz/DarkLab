@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1 - 2026-12-26
+
+- **Tether Inspector Layout & Continuity Camera UX Fix:**
+  - Hid segmented picker labels inside `TetherInspectorView` and clipped both `TetherStudioView` and `TetherInspectorView` panes (`320 pt` inspector) so the right panel never overlaps the live-view canvas.
+  - Added explicit preview-only indicator banner, "Try Mock Pro Camera" shortcut, and disabled companion-only controls when using macOS Continuity Camera fallback, while keeping Mac-side Eye AF, Loupe, Focus Peaking, Zebra, Grid, and Shutter active.
+
 ## 2.1.0 - 2026-12-25
 
 - **iPhone Tethering Studio, Pro Camera Controls & Portrait Mode:**

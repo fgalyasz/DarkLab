@@ -175,4 +175,14 @@ final class DarkLabMacTests: XCTestCase {
         let out = FocusPeakingRenderer.renderOverlay(on: ci, focusPeaking: true, peakingColor: .red, zebraHighlights: true)
         XCTAssertEqual(out.extent.size, ci.extent.size)
     }
+
+    func testContinuityFallbackTransitionsCleanlyToMockProCamera() {
+        let vm = TetherViewModel()
+        vm.startContinuityFallback(deviceId: "non-existent-id")
+        XCTAssertEqual(vm.sourceKind, .continuityFallback)
+        XCTAssertTrue((vm.statusText ?? "").contains("Continuity Camera"))
+        vm.startMockProCamera()
+        XCTAssertEqual(vm.sourceKind, .mockSimulator)
+        vm.stopAll()
+    }
 }
