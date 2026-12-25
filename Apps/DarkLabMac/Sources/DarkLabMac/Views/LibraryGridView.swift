@@ -99,7 +99,10 @@ public struct LibraryGridView: View {
             } else {
                 vm.selectedAssetIds = [asset.id]
             }
-            Task { await vm.openAsset(asset, enterDevelop: false) }
+            vm.activeAssetId = asset.id
+        }
+        .task(id: asset.id) {
+            await vm.ensureThumbnail(for: asset)
         }
     }
 

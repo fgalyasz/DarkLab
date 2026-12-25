@@ -66,7 +66,8 @@ public struct StudioRootView: View {
             await updateVM.checkOnStartup()
         }
         .onChange(of: vm.workspaceMode) { _, newMode in
-            if newMode == .develop, vm.activeOriginalCI == nil, let asset = vm.activeAsset {
+            if newMode == .develop, let asset = vm.activeAsset,
+               (vm.loadedAssetId != asset.id || vm.activePreviewCI == nil) {
                 Task { await vm.openAsset(asset, enterDevelop: true) }
             }
         }
@@ -113,7 +114,7 @@ public struct StudioRootView: View {
 
     private var developFilmstrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            LazyHStack(spacing: 8) {
                 ForEach(vm.assets) { asset in
                     let isActive = asset.id == vm.activeAssetId
                     Button {
@@ -137,6 +138,9 @@ public struct StudioRootView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .task(id: asset.id) {
+                        await vm.ensureThumbnail(for: asset)
+                    }
                 }
             }
             .padding(.horizontal, 12)

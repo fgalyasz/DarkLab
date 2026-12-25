@@ -23,7 +23,7 @@ public enum HistogramCalculator {
     public static func compute(_ image: CIImage) -> RGBHistogram {
         let ext = image.extent
         guard ext.width > 0, ext.height > 0 else { return .empty }
-        let scale = min(1.0, 256.0 / max(ext.width, ext.height))
+        let scale = min(1.0, 128.0 / max(ext.width, ext.height))
         let small = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         let rect = small.extent.integral
         let w = Int(rect.width), h = Int(rect.height)

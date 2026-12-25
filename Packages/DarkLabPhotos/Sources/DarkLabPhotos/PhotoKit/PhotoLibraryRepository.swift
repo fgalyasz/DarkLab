@@ -25,35 +25,43 @@ public final class PhotoLibraryRepository: PhotoLibraryProviding, @unchecked Sen
     }
 
     public func fetchCollections() async -> [PhotoCollectionItem] {
-        guard authorizationState() == .authorized || authorizationState() == .limited else { return [] }
-        return smartCollections() + userAlbums()
+        let auth = authorizationState()
+        guard auth == .authorized || auth == .limited else { return [] }
+        return await Task.detached(priority: .userInitiated) {
+            self.smartCollections() + self.userAlbums()
+        }.value
     }
 
     public func fetchAssets(in collectionId: String) async -> [PhotoAssetItem] {
-        guard authorizationState() == .authorized || authorizationState() == .limited else { return [] }
-        let collections = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [collectionId], options: nil)
-        guard let collection = collections.firstObject else { return [] }
-        let opts = PHFetchOptions()
-        opts.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
-        opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        let fetch = PHAsset.fetchAssets(in: collection, options: opts)
-        return collectAssets(from: fetch)
+        let auth = authorizationState()
+        guard auth == .authorized || auth == .limited else { return [] }
+        return await Task.detached(priority: .userInitiated) {
+            let collections = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [collectionId], options: nil)
+            guard let collection = collections.firstObject else { return [] }
+            let opts = PHFetchOptions()
+            opts.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
+            opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+            opts.fetchLimit = 250
+            let fetch = PHAsset.fetchAssets(in: collection, options: opts)
+            return self.collectAssets(from: fetch)
+        }.value
     }
 
     public func loadThumbnail(for assetId: String, targetSize: CGSize) async -> CGImage? {
         let fetch = PHAsset.fetchAssets(withLocalIdentifiers: [assetId], options: nil)
         guard let asset = fetch.firstObject else { return nil }
+        let isGridThumb = max(targetSize.width, targetSize.height) <= 320
         return await withCheckedContinuation { cont in
             let opts = PHImageRequestOptions()
-            opts.deliveryMode = .highQualityFormat
-            opts.isNetworkAccessAllowed = true
+            opts.deliveryMode = isGridThumb ? .fastFormat : .highQualityFormat
+            opts.isNetworkAccessAllowed = !isGridThumb
             opts.resizeMode = .fast
             nonisolated(unsafe) var resumed = false
             PHImageManager.default().requestImage(for: asset, targetSize: targetSize, contentMode: .aspectFill, options: opts) { img, info in
                 let degraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
                 let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
                 let hasError = info?[PHImageErrorKey] != nil
-                guard !resumed, (cancelled || hasError || !degraded) else { return }
+                guard !resumed, (isGridThumb || cancelled || hasError || !degraded) else { return }
                 resumed = true
                 cont.resume(returning: img?.cgImage(forProposedRect: nil, context: nil, hints: nil))
             }
@@ -89,9 +97,9 @@ public final class PhotoLibraryRepository: PhotoLibraryProviding, @unchecked Sen
 
     private func collectAssets(from fetch: PHFetchResult<PHAsset>) -> [PhotoAssetItem] {
         var items: [PhotoAssetItem] = []
+        items.reserveCapacity(fetch.count)
         fetch.enumerateObjects { asset, _, _ in
-            let resources = PHAssetResource.assetResources(for: asset)
-            let name = resources.first?.originalFilename ?? "IMG_\(asset.localIdentifier.prefix(6)).HEIC"
+            let name = (asset.value(forKey: "filename") as? String) ?? "IMG_\(asset.localIdentifier.prefix(6)).HEIC"
             let lower = name.lowercased()
             let isRaw = lower.hasSuffix(".dng") || lower.hasSuffix(".raw") || lower.hasSuffix(".cr2") || lower.hasSuffix(".nef") || lower.hasSuffix(".arw")
             items.append(PhotoAssetItem(

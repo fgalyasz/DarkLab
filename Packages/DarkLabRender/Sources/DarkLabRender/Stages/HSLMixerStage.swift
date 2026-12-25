@@ -3,17 +3,36 @@ import DarkLabCore
 import Foundation
 
 public enum HSLMixerStage {
+    private static let cacheLock = NSLock()
+    private nonisolated(unsafe) static var cachedKey: HSLSettings?
+    private nonisolated(unsafe) static var cachedData: Data?
+
     public static func apply(_ image: CIImage, hsl: HSLSettings) -> CIImage {
         let bands = [hsl.red, hsl.orange, hsl.yellow, hsl.green, hsl.aqua, hsl.blue, hsl.purple, hsl.magenta]
         let isNeutral = bands.allSatisfy { abs($0.hue) < 0.001 && abs($0.saturation) < 0.001 && abs($0.luminance) < 0.001 }
         guard !isNeutral else { return image }
-        let cubeData = buildCubeData(bands: bands, size: 17)
+        let cubeData = cachedCubeData(for: hsl, bands: bands)
         guard let filter = CIFilter(name: "CIColorCubeWithColorSpace") else { return image }
         filter.setValue(17, forKey: "inputCubeDimension")
         filter.setValue(cubeData, forKey: "inputCubeData")
         filter.setValue(CGColorSpace(name: CGColorSpace.sRGB), forKey: "inputColorSpace")
         filter.setValue(image, forKey: kCIInputImageKey)
         return filter.outputImage ?? image
+    }
+
+    private static func cachedCubeData(for hsl: HSLSettings, bands: [HSLBand]) -> Data {
+        cacheLock.lock()
+        if cachedKey == hsl, let existing = cachedData {
+            cacheLock.unlock()
+            return existing
+        }
+        cacheLock.unlock()
+        let built = buildCubeData(bands: bands, size: 17)
+        cacheLock.lock()
+        cachedKey = hsl
+        cachedData = built
+        cacheLock.unlock()
+        return built
     }
 
     private static func buildCubeData(bands: [HSLBand], size: Int) -> Data {

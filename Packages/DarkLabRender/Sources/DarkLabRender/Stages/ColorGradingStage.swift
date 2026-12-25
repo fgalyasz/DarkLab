@@ -3,17 +3,36 @@ import DarkLabCore
 import Foundation
 
 public enum ColorGradingStage {
+    private static let cacheLock = NSLock()
+    private nonisolated(unsafe) static var cachedKey: ColorGradingSettings?
+    private nonisolated(unsafe) static var cachedData: Data?
+
     public static func apply(_ image: CIImage, grading: ColorGradingSettings) -> CIImage {
         let wheels = [grading.shadows, grading.midtones, grading.highlights, grading.global]
         let isNeutral = wheels.allSatisfy { abs($0.saturation) < 0.001 && abs($0.luminance) < 0.001 }
         guard !isNeutral else { return image }
-        let cubeData = buildCubeData(grading: grading, size: 17)
+        let cubeData = cachedCubeData(for: grading)
         guard let filter = CIFilter(name: "CIColorCubeWithColorSpace") else { return image }
         filter.setValue(17, forKey: "inputCubeDimension")
         filter.setValue(cubeData, forKey: "inputCubeData")
         filter.setValue(CGColorSpace(name: CGColorSpace.sRGB), forKey: "inputColorSpace")
         filter.setValue(image, forKey: kCIInputImageKey)
         return filter.outputImage ?? image
+    }
+
+    private static func cachedCubeData(for grading: ColorGradingSettings) -> Data {
+        cacheLock.lock()
+        if cachedKey == grading, let existing = cachedData {
+            cacheLock.unlock()
+            return existing
+        }
+        cacheLock.unlock()
+        let built = buildCubeData(grading: grading, size: 17)
+        cacheLock.lock()
+        cachedKey = grading
+        cachedData = built
+        cacheLock.unlock()
+        return built
     }
 
     private static func buildCubeData(grading: ColorGradingSettings, size: Int) -> Data {
