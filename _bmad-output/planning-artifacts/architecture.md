@@ -74,3 +74,15 @@ Full iPhone sensor control (48 MP, ProRAW, multi-lens, tap-to-focus, manual ISO/
 
 ### ADR-215 — iPhone-First Apple Photos Save with Instant Quick Review & iCloud Auto-Link
 Default `.iPhoneApplePhotos` mode saves full-res assets directly on-device via `PHPhotoLibrary`, streams a `< 500 ms` Quick Review JPEG to Mac, and auto-links iCloud-synced `PHAsset`s via `PHPhotoLibraryChangeObserver` without duplication. `.macApplePhotosDirect` transfers full files over USB-C/Wi-Fi for offline shoots.
+
+### ADR-216 — Develop Canvas Viewport, Interactive Crop & Eyedropper Architecture
+`CanvasViewportMath` (in `DarkLabCore`, pure math) owns zoom clamping (`0.25...4.0`), pan bounds, view-to-normalized coordinate mapping, and aspect-locked crop handle resizing. `DevelopCanvasContainerView` wraps `MetalCanvasView` with SwiftUI gestures, `CropOverlayView`, and `PixelColorSampler` + `WhiteBalanceSampler` (`FR-401..FR-403`).
+
+### ADR-217 — Monotone Spline Tone Curve, Color Wheels & 8-Band HSL Mixer
+`SplineCurveEvaluator` (Fritsch-Carlson cubic Hermite) drives `ToneCurveStage`'s cached 17×17×17 `CIColorCubeWithColorSpace` across `RGB`, `R`, `G`, and `B` channels alongside parametric sliders. `ToneCurveEditorView`, `ColorWheelControlView`, and the 8-band HSL selector keep all inspector controls inside `282 pt` (`310 pt` container) (`FR-404..FR-406`).
+
+### ADR-218 — Expanded Semantic/Brush Masks, Zone Grain & Portrait Depth
+`MaskCompositeStage` supports `.subject`, `.sky`, `.background`, `.skin`, `.linearGradient`, `.radialGradient`, and `.brush` (rasterized `MaskBrushStroke`s) with per-mask WB/tone/clarity/dehaze and red overlay preview (`O`). `PortraitDepthStage` applies `CIDepthBlurEffect` (`f/1.4–f/16.0`) using embedded auxiliary disparity right after `GeometryStage` (`FR-407..FR-408`, `FR-412`).
+
+### ADR-219 — User Presets, History/Snapshots, Batch Save & Photos Extension
+`UserPresetStore` persists JSON presets in `Application Support/DarkLab/presets.json` with live `RecipeSync.blend` (`0–100%`). `BatchSaveSheet` drives `BatchSaveCoordinator` + `SidecarRecipeStore`. `ModelPacksSheet` wraps `ModelPackManager`, and `DarkLabPhotosExtension` implements `PHContentEditingController` (`FR-409..FR-414`).

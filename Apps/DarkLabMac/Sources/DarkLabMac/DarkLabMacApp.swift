@@ -78,6 +78,33 @@ struct DarkLabMacApp: App {
                 .frame(minWidth: 1080, minHeight: 720)
         }
         .commands {
+            CommandMenu("Develop") {
+                Button("Crop Tool") { vm.isCropMode.toggle() }
+                    .keyboardShortcut("c", modifiers: [])
+                    .disabled(vm.workspaceMode != .develop)
+                Button("WB Eyedropper") { vm.isEyedropperActive.toggle() }
+                    .keyboardShortcut("w", modifiers: [])
+                    .disabled(vm.workspaceMode != .develop)
+                Button("Clipping Overlay") { vm.showClipping.toggle() }
+                    .keyboardShortcut("j", modifiers: [])
+                    .disabled(vm.workspaceMode != .develop)
+                Button("Before / After Split") { vm.showBeforeAfter.toggle() }
+                    .keyboardShortcut("\\", modifiers: [])
+                    .disabled(vm.workspaceMode != .develop)
+                Divider()
+                Button("Zoom In") { vm.zoomIn() }
+                    .keyboardShortcut("=", modifiers: .command)
+                    .disabled(vm.workspaceMode != .develop)
+                Button("Zoom Out") { vm.zoomOut() }
+                    .keyboardShortcut("-", modifiers: .command)
+                    .disabled(vm.workspaceMode != .develop)
+                Button("Zoom to Fit") { vm.zoomFit() }
+                    .keyboardShortcut("0", modifiers: .command)
+                    .disabled(vm.workspaceMode != .develop)
+                Button("Zoom 100%") { vm.zoom100() }
+                    .keyboardShortcut("1", modifiers: .command)
+                    .disabled(vm.workspaceMode != .develop)
+            }
             CommandMenu("Tether") {
                 Button("Shutter") { tetherVM.triggerCapture() }
                     .keyboardShortcut(.space, modifiers: [])

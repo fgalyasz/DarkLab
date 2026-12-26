@@ -12,6 +12,7 @@ public struct InspectorView: View {
         ScrollView {
             VStack(spacing: 10) {
                 aiQuickCard
+                geometryCard
                 whiteBalanceCard
                 basicToneCard
                 presenceCard
@@ -24,9 +25,11 @@ public struct InspectorView: View {
                 vignetteCard
                 historyCard
             }
+            .frame(width: 282, alignment: .leading)
             .padding(12)
         }
         .frame(width: 310)
+        .clipped()
         .background(Color(red: 0.11, green: 0.11, blue: 0.13))
     }
 
@@ -54,8 +57,55 @@ public struct InspectorView: View {
         }
     }
 
+    private var geometryCard: some View {
+        card("Crop & Geometry") {
+            HStack(spacing: 6) {
+                Toggle("Crop Tool", isOn: $vm.isCropMode)
+                    .toggleStyle(.button)
+                    .controlSize(.small)
+                Picker("Aspect", selection: Binding(
+                    get: { vm.activeRecipe.geometry.aspectRatioPreset },
+                    set: { preset in
+                        var r = vm.activeRecipe
+                        r.geometry.aspectRatioPreset = preset
+                        vm.updateRecipe(r, label: "Aspect \(preset.rawValue)", recordHistoryNow: true)
+                    }
+                )) {
+                    ForEach(AspectRatioPreset.allCases, id: \.self) { p in
+                        Text(p.rawValue).tag(p)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .controlSize(.small)
+                Spacer()
+                Button("Reset") { vm.resetGeometry() }
+                    .controlSize(.small)
+            }
+            sliderRow("Straighten", value: binding(\.geometry.straightenAngle), range: -45...45, defaultVal: 0, format: "%.1f°")
+            sliderRow("Vertical Persp", value: binding(\.geometry.verticalPerspective), range: -1...1, defaultVal: 0)
+            sliderRow("Horizontal Persp", value: binding(\.geometry.horizontalPerspective), range: -1...1, defaultVal: 0)
+            HStack(spacing: 6) {
+                Button { vm.rotate90(clockwise: false) } label: { Image(systemName: "rotate.left") }
+                Button { vm.rotate90(clockwise: true) } label: { Image(systemName: "rotate.right") }
+                Button { vm.flipHorizontal() } label: { Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right") }
+                Button { vm.flipVertical() } label: { Image(systemName: "arrow.up.and.down.righttriangle.up.righttriangle.down") }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+    }
+
     private var whiteBalanceCard: some View {
         card("White Balance", mlAction: { Task { await vm.runAIAutoDevelopOnSelection() } }) {
+            HStack {
+                Toggle(isOn: $vm.isEyedropperActive) {
+                    Label("WB Eyedropper", systemImage: "eyedropper")
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                Spacer()
+            }
             sliderRow("Temp", value: binding(\.wb.temp), range: 3000...8500, defaultVal: 5500, format: "%.0f K")
             sliderRow("Tint", value: binding(\.wb.tint), range: -60...60, defaultVal: 0, format: "%.0f")
         }

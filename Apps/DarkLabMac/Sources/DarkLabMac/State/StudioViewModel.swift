@@ -43,12 +43,21 @@ public final class StudioViewModel {
     public var activeOriginalCI: CIImage?
     public var activePreviewCI: CIImage?
     public var renderedCI: CIImage?
+    public var uncroppedRenderedCI: CIImage?
     public var renderRevision: Int = 0
     public var histogram: RGBHistogram = .empty
     public var showBeforeAfter = false
     public var splitPosition: Double = 0.5
     public var showClipping = false
     public var zoomActualSize = false
+    public var isFitToWindow = true
+    public var zoomScale: Double = 1.0
+    public var panOffset: CGSize = .zero
+    public var isCropMode = false {
+        didSet { reRenderActive() }
+    }
+    public var isEyedropperActive = false
+    public var isHoldingBefore = false
 
     public var clipboardRecipe: EditRecipe?
     public var autoSyncEnabled = false
@@ -323,6 +332,7 @@ public final class StudioViewModel {
     public func reRenderActive() {
         guard let src = activePreviewCI ?? activeOriginalCI else {
             renderedCI = nil
+            uncroppedRenderedCI = nil
             histogram = .empty
             renderRevision &+= 1
             return
@@ -330,8 +340,81 @@ public final class StudioViewModel {
         let masks = activeAssetId.flatMap { resolvedMasksByAssetId[$0] } ?? [:]
         let out = RenderPipeline.render(src, recipe: activeRecipe, resolvedMasks: masks, interactivePreview: true)
         renderedCI = out
+        if isCropMode {
+            var uncropped = activeRecipe
+            uncropped.geometry.cropRect = .full
+            uncroppedRenderedCI = RenderPipeline.render(src, recipe: uncropped, resolvedMasks: masks, interactivePreview: true)
+        } else {
+            uncroppedRenderedCI = nil
+        }
         renderRevision &+= 1
         scheduleHistogramUpdate(for: out)
+    }
+
+    public func setZoom(_ scale: Double) {
+        isFitToWindow = false
+        zoomScale = CanvasViewportMath.clampZoom(scale)
+        zoomActualSize = abs(zoomScale - 1.0) < 0.01
+    }
+
+    public func zoomFit() {
+        isFitToWindow = true
+        zoomScale = 1.0
+        panOffset = .zero
+        zoomActualSize = false
+    }
+
+    public func zoom100() {
+        isFitToWindow = false
+        zoomScale = 1.0
+        panOffset = .zero
+        zoomActualSize = true
+    }
+
+    public func zoomIn() {
+        let base = isFitToWindow ? 0.5 : zoomScale
+        setZoom(base * 1.25)
+    }
+
+    public func zoomOut() {
+        let base = isFitToWindow ? 1.0 : zoomScale
+        let next = base / 1.25
+        if next <= 0.3 { zoomFit() } else { setZoom(next) }
+    }
+
+    public func applyEyedropper(at normalizedPoint: CGPoint) {
+        guard let src = activePreviewCI ?? activeOriginalCI,
+              let rgb = PixelColorSampler.sampleSRGB(from: src, normalizedPoint: normalizedPoint) else { return }
+        var r = activeRecipe
+        r.wb = WhiteBalanceSampler.solveTempTint(r: rgb.0, g: rgb.1, b: rgb.2, current: r.wb)
+        isEyedropperActive = false
+        updateRecipe(r, label: "WB Eyedropper", recordHistoryNow: true)
+        statusBanner = "WB Eyedropper: \(Int(r.wb.temp)) K, Tint \(Int(r.wb.tint))"
+    }
+
+    public func rotate90(clockwise: Bool) {
+        var r = activeRecipe
+        let delta = clockwise ? 90 : 270
+        r.geometry.rotation90 = (r.geometry.rotation90 + delta) % 360
+        updateRecipe(r, label: clockwise ? "Rotate Right" : "Rotate Left", recordHistoryNow: true)
+    }
+
+    public func flipHorizontal() {
+        var r = activeRecipe
+        r.geometry.flipHorizontal.toggle()
+        updateRecipe(r, label: "Flip Horizontal", recordHistoryNow: true)
+    }
+
+    public func flipVertical() {
+        var r = activeRecipe
+        r.geometry.flipVertical.toggle()
+        updateRecipe(r, label: "Flip Vertical", recordHistoryNow: true)
+    }
+
+    public func resetGeometry() {
+        var r = activeRecipe
+        r.geometry = GeometrySettings()
+        updateRecipe(r, label: "Reset Crop & Geometry", recordHistoryNow: true)
     }
 
     private func scheduleHistogramUpdate(for image: CIImage) {
