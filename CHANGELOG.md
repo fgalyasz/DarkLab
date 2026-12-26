@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.2 - 2026-12-26
+
+- **Calibrated & Stronger Organic Film Grain (`FR-443`–`FR-445`, `ADR-224`):**
+  - Upgraded `filmGrainKernel` (`MetalKernelLibrary.swift`) and its CPU fallback (`FilmGrainStage.swift`) with an independent 4th clump field (`nClump`), roughness-shaped 3-octave spectral weights, resolution-aware crystal period (`1.15–4.6 × resScale`, `min 0.65`), smooth `0.06 / 0.92` tonal rolloff, and higher calibrated gain (`0.40 + 0.16 * roughness`) so grain reads clearly across low, mid, and high settings with zero brightness drift.
+  - Made color dye clouds pure-chroma (`dyeChroma = (dye - luma) * 1.35`) so `chromaticity` preserves 100% monochrome luminance grain contrast while adding authentic RGB dye separation.
+  - Raised calibrated `FilmGrainPreset` defaults (`Natural Camera Sensor` `0.28`, `Portra 400 Fine` `0.46`, `Cinestill 800T` `0.62`, `Tri-X 400 Classic` `0.76`).
+
 ## 2.5.1 - 2026-12-26
 
 - **Original-Based Idempotent AI Auto-Develop (`FR-440`–`FR-442`, `ADR-223`):**

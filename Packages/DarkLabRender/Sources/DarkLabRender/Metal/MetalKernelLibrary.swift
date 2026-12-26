@@ -207,29 +207,36 @@ public final class MetalKernelLibrary: @unchecked Sendable {
         if (gid.x >= w || gid.y >= h) return;
         float4 px = inTex.read(gid);
         float resScale = max(min(float(w), float(h)), 512.0) / 1440.0;
-        float grainPeriod = mix(0.85, 3.6, clamp(p.size, 0.0, 1.0)) * resScale;
+        float grainPeriod = mix(1.15, 4.6, clamp(p.size, 0.0, 1.0)) * resScale;
         float2 seedOff = float2(float(p.seed % 997u) * 13.7, float((p.seed / 997u) % 997u) * 17.3);
-        float2 uv = (float2(gid) + seedOff) / max(grainPeriod, 0.45);
-        float n1 = quinticNoise(uv * 1.35, p.seed);
-        float n2 = quinticNoise(rot2(uv, 0.7986, 0.6018) * 0.92, p.seed ^ 0x9E3779B9u);
-        float n3 = quinticNoise(rot2(uv, 0.2924, 0.9563) * 0.46, p.seed ^ 0x517CC1B7u);
-        float clumpMod = mix(1.0, 0.55 + 1.25 * (n3 + 0.5), clamp(p.roughness, 0.0, 1.0));
-        float mono = (n1 * 0.54 + n2 * 0.34 + n3 * 0.22) * clumpMod;
+        float2 uv = (float2(gid) + seedOff) / max(grainPeriod, 0.65);
+        float rgh = clamp(p.roughness, 0.0, 1.0);
+        float n1 = quinticNoise(uv * 1.28, p.seed);
+        float n2 = quinticNoise(rot2(uv, 0.7986, 0.6018) * 0.78, p.seed ^ 0x9E3779B9u);
+        float n3 = quinticNoise(rot2(uv, 0.2924, 0.9563) * 0.40, p.seed ^ 0x517CC1B7u);
+        float nClump = quinticNoise(rot2(uv, -0.3907, 0.9205) * 0.30, p.seed ^ 0x27D4EB2Du);
+        float w1 = mix(0.68, 0.46, rgh);
+        float w2 = 0.44;
+        float w3 = mix(0.22, 0.48, rgh);
+        float clumpMod = mix(1.0, 0.60 + 1.35 * (nClump + 0.5), rgh);
+        float mono = (n1 * w1 + n2 * w2 + n3 * w3) * clumpMod * 1.25;
         float3 srgb = linearToSRGB3(px.rgb);
         float lum = clamp(dot(srgb, float3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
         float wShad = max(0.0, 1.0 - lum * 2.5) * p.shadowWeight;
         float wHigh = max(0.0, (lum - 0.6) * 2.5) * p.highlightWeight;
         float wMid = max(0.0, 1.0 - max(0.0, 1.0 - lum * 2.5) - max(0.0, (lum - 0.6) * 2.5)) * p.midtoneWeight;
-        float rolloff = smoothstep(0.0, 0.04, lum) * (1.0 - smoothstep(0.95, 1.0, lum));
-        float env = clamp((wShad + wMid + wHigh) * rolloff, 0.02, 1.25);
-        float2 dyeUV = rot2(uv, 0.8660, 0.5000) * 0.75;
+        float rolloff = smoothstep(0.0, 0.06, lum) * (1.0 - smoothstep(0.92, 1.0, lum));
+        float env = clamp((wShad + wMid + wHigh) * rolloff, 0.02, 1.30);
+        float2 dyeUV = rot2(uv, 0.8660, 0.5000) * 0.72;
         float3 dye = float3(
             quinticNoise(dyeUV, p.seed + 11u),
             quinticNoise(dyeUV, p.seed + 23u),
             quinticNoise(dyeUV, p.seed + 37u)
         );
-        float3 grain = mix(float3(mono), float3(mono) * 0.65 + dye * 0.55, clamp(p.chromaticity, 0.0, 1.0));
-        float strength = p.amount * (0.28 + 0.16 * p.roughness) * env;
+        float dyeLum = dot(dye, float3(0.2126, 0.7152, 0.0722));
+        float3 dyeChroma = (dye - dyeLum) * 1.35;
+        float3 grain = float3(mono) + dyeChroma * clamp(p.chromaticity, 0.0, 1.0);
+        float strength = clamp(p.amount, 0.0, 1.0) * (0.40 + 0.16 * rgh) * env;
         float3 grainedSRGB = clamp(srgb + grain * strength, 0.0, 1.0);
         float3 outRgb = mix(srgbToLinear3(grainedSRGB), px.rgb, step(1.001, max(px.r, max(px.g, px.b))));
         outTex.write(float4(max(outRgb, 0.0), px.a), gid);

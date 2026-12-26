@@ -655,4 +655,19 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertFalse(pasted.enabledSections.whiteBalance)
         XCTAssertTrue(pasted.enabledSections.tone)
     }
+
+    func testBuiltInFilmGrainPresetsHaveCalibratedMonotonicAmounts() {
+        let presets = FilmGrainPreset.builtIn
+        XCTAssertEqual(presets.count, 4)
+        for preset in presets {
+            XCTAssertGreaterThanOrEqual(preset.settings.amount, 0.25)
+        }
+        XCTAssertLessThan(FilmGrainPreset.naturalSensor.settings.amount, FilmGrainPreset.portra400Fine.settings.amount)
+        XCTAssertLessThan(FilmGrainPreset.portra400Fine.settings.amount, FilmGrainPreset.cinestill800T.settings.amount)
+        XCTAssertLessThan(FilmGrainPreset.cinestill800T.settings.amount, FilmGrainPreset.triX400.settings.amount)
+        XCTAssertEqual(FilmGrainPreset.triX400.settings.chromaticity, 0.0, accuracy: 1e-6)
+        XCTAssertGreaterThan(FilmGrainPreset.naturalSensor.settings.chromaticity, 0.0)
+        XCTAssertGreaterThan(FilmGrainPreset.portra400Fine.settings.chromaticity, 0.0)
+        XCTAssertGreaterThan(FilmGrainPreset.cinestill800T.settings.chromaticity, 0.0)
+    }
 }
