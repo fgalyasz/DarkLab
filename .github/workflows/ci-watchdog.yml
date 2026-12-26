@@ -2,10 +2,10 @@ name: CI watchdog
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
   workflow_run:
-    workflows: ["Installer image", "Publish company catalogue"]
+    workflows: ["Installer image"]
     types: [completed]
 
 permissions:
