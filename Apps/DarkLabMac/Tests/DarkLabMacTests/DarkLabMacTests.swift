@@ -566,4 +566,84 @@ final class DarkLabMacTests: XCTestCase {
             XCTAssertFalse(coord.needsRedraw(revision: 1, beforeAfter: false, split: 0.5, fit: true, zoom: 1.0, pan: .zero, clipping: false, holdingBefore: false, hasMaskOverlay: false, viewSize: size))
         }
     }
+
+    @MainActor
+    func testAIAutoDevelopUsesOriginalImageAndPreservesAllNonAIParameters() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("darklab-ai-orig-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        let imgURL = tmpDir.appendingPathComponent("sample.png")
+        let ci = CIImage(color: CIColor(red: 0.28, green: 0.36, blue: 0.44, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 64, height: 64))
+        try PrintExporter.export(ci, recipe: .identity, format: .png, to: imgURL)
+
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
+        await vm.selectSource(.localFolder(tmpDir))
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+
+        var setup = vm.activeRecipe
+        setup.geometry.cropRect = CropRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)
+        setup.geometry.rotation90 = 90
+        setup.portraitDepth = PortraitDepthSettings(isEnabled: true, aperture: 2.2)
+        setup.presence = PresenceSettings(texture: 0.25, clarity: 0.30, dehaze: 0.10, vibrance: 0.15, saturation: -0.05)
+        setup.toneCurve = ToneCurveSettings(shadowsLift: 0.05, darks: -0.10, lights: 0.12, highlightsLift: -0.04)
+        setup.hsl.orange.luminance = 0.12
+        setup.colorGrading.shadows = ColorWheel(hue: 220, saturation: 0.35, luminance: 0)
+        setup.filmGrain = FilmGrainPreset.triX400.settings
+        setup.masks = [LocalMask(kind: .sky, name: "Sky", exposure: -0.3)]
+        setup.detail = DetailSettings(sharpening: 0.35, luminanceNR: 0.1, colorNR: 0.1, deSmartphoneHalo: 0.15)
+        setup.vignette = VignetteSettings(amount: -0.25, midpoint: 0.5, feather: 0.6)
+        setup.enabledSections.presence = false
+        setup.enabledSections.toneCurve = false
+        setup.enabledSections.filmGrain = false
+        setup.tone.exposure = 1.85
+        setup.wb = WhiteBalanceSettings(temp: 8100, tint: 25)
+        vm.updateRecipe(setup, label: "Manual Setup", recordHistoryNow: true)
+
+        await vm.runAIAutoDevelopOnSelection()
+        let firstAI = vm.activeRecipe
+
+        XCTAssertEqual(firstAI.geometry, setup.geometry)
+        XCTAssertEqual(firstAI.portraitDepth, setup.portraitDepth)
+        XCTAssertEqual(firstAI.presence, setup.presence)
+        XCTAssertEqual(firstAI.toneCurve, setup.toneCurve)
+        XCTAssertEqual(firstAI.hsl, setup.hsl)
+        XCTAssertEqual(firstAI.colorGrading, setup.colorGrading)
+        XCTAssertEqual(firstAI.filmGrain, setup.filmGrain)
+        XCTAssertEqual(firstAI.masks, setup.masks)
+        XCTAssertEqual(firstAI.detail, setup.detail)
+        XCTAssertEqual(firstAI.vignette, setup.vignette)
+        XCTAssertFalse(firstAI.enabledSections.presence)
+        XCTAssertFalse(firstAI.enabledSections.toneCurve)
+        XCTAssertFalse(firstAI.enabledSections.filmGrain)
+        XCTAssertTrue(firstAI.enabledSections.whiteBalance)
+        XCTAssertTrue(firstAI.enabledSections.tone)
+
+        var mutated = firstAI
+        mutated.tone.exposure = -1.9
+        mutated.wb = WhiteBalanceSettings(temp: 3200, tint: -30)
+        vm.updateRecipe(mutated, label: "Extreme Manual", recordHistoryNow: true)
+
+        await vm.runAIAutoDevelopOnSelection()
+        XCTAssertEqual(vm.activeRecipe.wb, firstAI.wb)
+        XCTAssertEqual(vm.activeRecipe.tone, firstAI.tone)
+
+        var wbMutated = vm.activeRecipe
+        wbMutated.wb.temp = 7400
+        vm.updateRecipe(wbMutated, label: "WB Drift", recordHistoryNow: true)
+        await vm.runAIWhiteBalanceOnSelection()
+        XCTAssertEqual(vm.activeRecipe.wb, firstAI.wb)
+        XCTAssertEqual(vm.activeRecipe.tone, firstAI.tone)
+        XCTAssertEqual(vm.activeRecipe.presence, setup.presence)
+
+        var toneMutated = vm.activeRecipe
+        toneMutated.tone.exposure = -1.4
+        vm.updateRecipe(toneMutated, label: "Tone Drift", recordHistoryNow: true)
+        await vm.runAIBasicToneOnSelection()
+        XCTAssertEqual(vm.activeRecipe.tone, firstAI.tone)
+        XCTAssertEqual(vm.activeRecipe.wb, firstAI.wb)
+        XCTAssertEqual(vm.activeRecipe.toneCurve, setup.toneCurve)
+
+        vm.undo()
+        XCTAssertEqual(vm.activeRecipe.tone.exposure, -1.4, accuracy: 0.001)
+    }
 }
