@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.4.0 - 2026-12-26
+
+- **Sequential Phase-on-Phase Image Processing (`FR-426`–`FR-428`):**
+  - All AI and sampling tools (`AI Auto-Develop`, `AI White Balance`, `AI Basic Tone`, `Tone Match`, `Style Match`, `Smart Crop`, `WB Eyedropper`, `Presets`, and `Semantic Masks`) now analyze and build incrementally on the **rendered result of the preceding phase** (`loadCurrentRenderedCGImage` / `renderedCI`) rather than resetting to or evaluating against `Original`.
+  - `AIAutoDevelopSolver`, `StyleApplier`, `SmartCropSolver`, and `RecipeSync.applyPreset` compose deltas onto the active `EditRecipe` while preserving prior crop, rotation, perspective, portrait depth, local masks, and untouched tone/color groups.
+  - Wired scoped `AI` buttons on White Balance and Basic Tone cards to `runAIWhiteBalanceOnSelection` and `runAIBasicToneOnSelection`.
+- **Lightroom-Style Linear Per-Action History & Persistence (`FR-429`–`FR-432`):**
+  - Added `EditActionKind` and formatted value `detail` metadata to `HistoryEntry` (with backward-compatible `Codable` decoding).
+  - Replaced 250 ms timer-debounced history pushes with exact gesture-boundary recording (`previewRecipe` during drags + single `commitRecipeAction` on release) across all Develop sliders, Color Grading wheels, Tone Curve points/sliders, Crop handles, Preset Amount, and Portrait Focus reticle.
+  - Stored unbounded linear action sequences locally in DarkLab (`EditHistoryStore` SQLite WAL + `.darklab-edit.json`), kept Apple Photos synced to the latest non-destructive state, refreshed `activeSession` after PhotoKit commits, and preserved `AssetEditDocument` in `DarkLabPhotosExtension`.
+  - Upgraded `ActionHistoryPanelView` with step count badge, formatted `detail` readouts, active/redoable styling, and a quick `Original` jump button.
+
 ## 2.3.0 - 2026-12-26
 
 - **Persistent Per-Photo Step-by-Step Edit History & Snapshots:**

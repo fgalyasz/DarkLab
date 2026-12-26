@@ -386,4 +386,113 @@ final class DarkLabMacTests: XCTestCase {
         let originalBytesAfter = try Data(contentsOf: imgURL)
         XCTAssertEqual(originalBytesBefore, originalBytesAfter)
     }
+
+    @MainActor
+    func testMultiPhasePipelineBuildsOnPreviousPhaseAndUndoesStepByStep() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("darklab-multiphase-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        let imgURL = tmpDir.appendingPathComponent("sample.png")
+        let ci = CIImage(color: CIColor(red: 0.4, green: 0.5, blue: 0.6, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 64, height: 64))
+        try PrintExporter.export(ci, recipe: .identity, format: .png, to: imgURL)
+
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
+        vm.loadUserPresets()
+        await vm.selectSource(.localFolder(tmpDir))
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+
+        var r1 = vm.activeRecipe
+        r1.tone.exposure = 0.55
+        vm.updateRecipe(r1, label: "Exposure", detail: "+0.55", actionKind: .tone, recordHistoryNow: true)
+
+        await vm.runAIAutoDevelopOnSelection(naturalCamera: true)
+        let afterAI = vm.activeRecipe
+
+        await vm.runAIWhiteBalanceOnSelection()
+        let afterWB = vm.activeRecipe
+
+        if let preset = vm.userPresets.first {
+            vm.applyPreset(preset)
+        }
+        vm.rotate90(clockwise: true)
+        XCTAssertEqual(vm.activeRecipe.geometry.rotation90, 90)
+        vm.applyEyedropper(at: CGPoint(x: 0.5, y: 0.5))
+
+        let count = vm.activeHistoryStack.entries.count
+        XCTAssertGreaterThanOrEqual(count, 5)
+        XCTAssertEqual(vm.activeHistoryStack.entries[0].label, "Original")
+
+        while vm.canUndo {
+            vm.undo()
+        }
+        XCTAssertEqual(vm.activeRecipe, .identity)
+        vm.redo()
+        XCTAssertEqual(vm.activeRecipe.tone.exposure, 0.55, accuracy: 0.001)
+        _ = (afterAI, afterWB)
+    }
+
+    @MainActor
+    func testPerActionLinearHistoryPersistsAndReopensLosslessly() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("darklab-linear-persist-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        let dbURL = tmpDir.appendingPathComponent("history.sqlite")
+        let imgURL = tmpDir.appendingPathComponent("sample.png")
+        let ci = CIImage(color: CIColor(red: 0.35, green: 0.45, blue: 0.60, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 64, height: 64))
+        try PrintExporter.export(ci, recipe: .identity, format: .png, to: imgURL)
+        let originalBytes = try Data(contentsOf: imgURL)
+
+        let store1 = try EditHistoryStore(databaseURL: dbURL)
+        let vm1 = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: store1)
+        await vm1.selectSource(.localFolder(tmpDir))
+        await vm1.openAsset(vm1.assets[0], enterDevelop: true)
+
+        var r = vm1.activeRecipe
+        r.tone.exposure = 0.4; vm1.updateRecipe(r, label: "Exposure", detail: "+0.40", actionKind: .tone, recordHistoryNow: true)
+        r.wb.temp = 6100; vm1.updateRecipe(r, label: "WB Temp", detail: "6100 K", actionKind: .whiteBalance, recordHistoryNow: true)
+        r.presence.vibrance = 0.25; vm1.updateRecipe(r, label: "Vibrance", detail: "+0.25", actionKind: .presence, recordHistoryNow: true)
+        r.filmGrain = FilmGrainPreset.portra400Fine.settings; vm1.updateRecipe(r, label: "Grain", detail: "Portra", actionKind: .filmGrain, recordHistoryNow: true)
+        vm1.rotate90(clockwise: true)
+
+        let store2 = try EditHistoryStore(databaseURL: dbURL)
+        let vm2 = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: store2)
+        await vm2.selectSource(.localFolder(tmpDir))
+        await vm2.openAsset(vm2.assets[0], enterDevelop: true)
+
+        XCTAssertEqual(vm2.activeHistoryStack.entries.count, 6)
+        XCTAssertEqual(vm2.activeHistoryStack.entries[1].detail, "+0.40")
+        XCTAssertEqual(vm2.activeHistoryStack.entries[2].detail, "6100 K")
+
+        for _ in 0..<5 { vm2.undo() }
+        XCTAssertEqual(vm2.activeRecipe, .identity)
+        XCTAssertEqual(try Data(contentsOf: imgURL), originalBytes)
+    }
+
+    @MainActor
+    func testPreviewAndCommitRecordsSingleActionWithoutDragSpam() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("darklab-preview-commit-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        let imgURL = tmpDir.appendingPathComponent("sample.png")
+        let ci = CIImage(color: CIColor(red: 0.4, green: 0.5, blue: 0.6, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 32, height: 32))
+        try PrintExporter.export(ci, recipe: .identity, format: .png, to: imgURL)
+
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
+        await vm.selectSource(.localFolder(tmpDir))
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+
+        for i in 1...20 {
+            var r = vm.activeRecipe
+            r.tone.exposure = Double(i) * 0.03
+            vm.previewRecipe(r)
+        }
+        XCTAssertEqual(vm.activeHistoryStack.entries.count, 1)
+
+        vm.commitRecipeAction(label: "Exposure", detail: "+0.60", actionKind: .tone)
+        XCTAssertEqual(vm.activeHistoryStack.entries.count, 2)
+        XCTAssertEqual(vm.activeHistoryStack.entries.last?.detail, "+0.60")
+
+        vm.commitRecipeAction(label: "Exposure", detail: "+0.60", actionKind: .tone)
+        XCTAssertEqual(vm.activeHistoryStack.entries.count, 2)
+    }
 }

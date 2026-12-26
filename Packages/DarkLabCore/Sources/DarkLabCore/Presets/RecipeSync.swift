@@ -28,6 +28,32 @@ public enum RecipeSync {
         return out
     }
 
+    public static func applyPreset(_ preset: EditRecipe, onto base: EditRecipe) -> EditRecipe {
+        let id = EditRecipe.identity
+        var out = base
+        if preset.wb != id.wb { out.wb = preset.wb }
+        if preset.tone != id.tone { out.tone = applyPresetTone(preset.tone, onto: base.tone, identity: id.tone) }
+        if preset.presence != id.presence { out.presence = preset.presence }
+        if preset.toneCurve != id.toneCurve { out.toneCurve = preset.toneCurve }
+        if preset.hsl != id.hsl { out.hsl = preset.hsl }
+        if preset.colorGrading != id.colorGrading { out.colorGrading = preset.colorGrading }
+        if preset.detail != id.detail { out.detail = preset.detail }
+        if preset.vignette != id.vignette { out.vignette = preset.vignette }
+        if preset.filmGrain != id.filmGrain { out.filmGrain = preset.filmGrain }
+        return out
+    }
+
+    private static func applyPresetTone(_ p: ToneSettings, onto b: ToneSettings, identity id: ToneSettings) -> ToneSettings {
+        ToneSettings(
+            exposure: p.exposure != id.exposure ? p.exposure : b.exposure,
+            contrast: p.contrast != id.contrast ? p.contrast : b.contrast,
+            highlights: p.highlights != id.highlights ? p.highlights : b.highlights,
+            shadows: p.shadows != id.shadows ? p.shadows : b.shadows,
+            whites: p.whites != id.whites ? p.whites : b.whites,
+            blacks: p.blacks != id.blacks ? p.blacks : b.blacks
+        )
+    }
+
     public static func blend(from base: EditRecipe, to target: EditRecipe, amount: Double) -> EditRecipe {
         let t = min(max(amount, 0), 1)
         guard t > 0.001 else { return base }
@@ -44,7 +70,7 @@ public enum RecipeSync {
         out.vignette.feather = lerp(base.vignette.feather, target.vignette.feather, t)
         out.masks = t >= 0.5 ? target.masks : base.masks
         out.printIntent = target.printIntent
-        out.filmGrain = target.filmGrain
+        out.filmGrain = base.filmGrain.amount > 0.001 && target.filmGrain.amount <= 0.001 ? base.filmGrain : target.filmGrain
         out.filmGrain.amount = lerp(base.filmGrain.amount, target.filmGrain.amount, t)
         return out
     }

@@ -114,7 +114,7 @@ public struct DevelopCanvasContainerView: View {
                     case .active(let loc):
                         let nx = min(max(loc.x / max(imageRect.width, 1), 0), 1)
                         let ny = min(max(loc.y / max(imageRect.height, 1), 0), 1)
-                        if let src = vm.activePreviewCI ?? vm.activeOriginalCI {
+                        if let src = vm.renderedCI ?? vm.activePreviewCI ?? vm.activeOriginalCI {
                             eyedropperPreviewRGB = PixelColorSampler.sampleSRGB(from: src, normalizedPoint: CGPoint(x: nx, y: ny))
                         }
                     case .ended:
@@ -259,11 +259,16 @@ public struct CropOverlayView: View {
                     lockedAspect: locked,
                     imageAspect: imgAspect
                 )
-                vm.updateRecipe(r, label: "Crop", recordHistoryNow: false)
+                vm.previewRecipe(r)
             }
             .onEnded { _ in
                 dragStartRect = nil
-                vm.updateRecipe(vm.activeRecipe, label: "Crop", recordHistoryNow: true)
+                let c = vm.activeRecipe.geometry.cropRect
+                vm.commitRecipeAction(
+                    label: "Crop",
+                    detail: String(format: "%.0f%%×%.0f%%", c.width * 100, c.height * 100),
+                    actionKind: .geometry
+                )
             }
     }
 
@@ -344,7 +349,11 @@ public struct PortraitFocusOverlayView: View {
                     .onChanged { val in
                         let nx = (val.location.x - imageRect.minX) / max(imageRect.width, 1)
                         let ny = (val.location.y - imageRect.minY) / max(imageRect.height, 1)
-                        vm.setPortraitFocusPoint(CGPoint(x: nx, y: ny), recordHistoryNow: false)
+                        var r = vm.activeRecipe
+                        r.portraitDepth.isEnabled = true
+                        r.portraitDepth.focusPointX = min(max(Double(nx), 0), 1)
+                        r.portraitDepth.focusPointY = min(max(Double(ny), 0), 1)
+                        vm.previewRecipe(r)
                     }
                     .onEnded { val in
                         let nx = (val.location.x - imageRect.minX) / max(imageRect.width, 1)
