@@ -660,7 +660,8 @@ final class DarkLabCoreTests: XCTestCase {
         let presets = FilmGrainPreset.builtIn
         XCTAssertEqual(presets.count, 4)
         for preset in presets {
-            XCTAssertGreaterThanOrEqual(preset.settings.amount, 0.25)
+            XCTAssertGreaterThanOrEqual(preset.settings.amount, 0.20)
+            XCTAssertLessThanOrEqual(preset.settings.amount, 0.75)
         }
         XCTAssertLessThan(FilmGrainPreset.naturalSensor.settings.amount, FilmGrainPreset.portra400Fine.settings.amount)
         XCTAssertLessThan(FilmGrainPreset.portra400Fine.settings.amount, FilmGrainPreset.cinestill800T.settings.amount)

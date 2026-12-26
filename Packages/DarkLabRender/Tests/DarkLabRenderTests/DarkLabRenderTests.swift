@@ -274,8 +274,10 @@ final class DarkLabRenderTests: XCTestCase {
         let vals = (0..<(w * h)).map { Double(bytes[$0 * 4]) / 255.0 }
         let mean = vals.reduce(0, +) / Double(vals.count)
         let variance = vals.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(vals.count)
-        XCTAssertGreaterThan(sqrt(variance), 0.105)
-        XCTAssertEqual(mean, baseMean, accuracy: 0.035)
+        let stdDev = sqrt(variance)
+        XCTAssertGreaterThan(stdDev, 0.065)
+        XCTAssertLessThan(stdDev, 0.115)
+        XCTAssertEqual(mean, baseMean, accuracy: 0.025)
     }
 
     func testPortraitDepthFocusPointKeepsFocalRegionSharperThanBackground() {
@@ -356,20 +358,20 @@ final class DarkLabRenderTests: XCTestCase {
     func testFilmGrainPresetStrengthProgressionAndZeroMeanDrift() {
         let input = sampleImage(width: 128, height: 128, r: 0.5, g: 0.5, b: 0.5)
         let baseMean = lumaStats(bytes: renderSRGBBytes(input, recipe: .identity)).mean
-        let checks: [(FilmGrainPreset, Double)] = [
-            (.naturalSensor, 0.018),
-            (.portra400Fine, 0.040),
-            (.cinestill800T, 0.062),
-            (.triX400, 0.085)
+        let checks: [(FilmGrainPreset, ClosedRange<Double>)] = [
+            (.naturalSensor, 0.008...0.022),
+            (.portra400Fine, 0.020...0.045),
+            (.cinestill800T, 0.032...0.062),
+            (.triX400, 0.045...0.080)
         ]
         var prevStd = 0.0
-        for (preset, minStd) in checks {
+        for (preset, range) in checks {
             var r = EditRecipe.identity
             r.filmGrain = preset.settings
             let stats = lumaStats(bytes: renderSRGBBytes(input, recipe: r))
-            XCTAssertGreaterThan(stats.stdDev, minStd, "\(preset.name) stdDev \(stats.stdDev)")
+            XCTAssertTrue(range.contains(stats.stdDev), "\(preset.name) stdDev \(stats.stdDev) outside \(range)")
             XCTAssertGreaterThan(stats.stdDev, prevStd, "\(preset.name) should exceed previous preset")
-            XCTAssertEqual(stats.mean, baseMean, accuracy: 0.025, "\(preset.name) mean drift")
+            XCTAssertEqual(stats.mean, baseMean, accuracy: 0.020, "\(preset.name) mean drift")
             prevStd = stats.stdDev
         }
     }
@@ -389,7 +391,7 @@ final class DarkLabRenderTests: XCTestCase {
         let chromaRB = (0..<(chromaBytes.count / 4)).map { (Double(chromaBytes[$0 * 4]) - Double(chromaBytes[$0 * 4 + 2])) / 255.0 }
         let meanRB = chromaRB.reduce(0, +) / Double(chromaRB.count)
         let chromaRBStd = sqrt(chromaRB.reduce(0) { $0 + ($1 - meanRB) * ($1 - meanRB) } / Double(chromaRB.count))
-        XCTAssertGreaterThan(chromaRBStd, 0.035)
+        XCTAssertGreaterThan(chromaRBStd, 0.020)
         let monoLuma = lumaStats(bytes: monoBytes).mean
         let chromaLuma = lumaStats(bytes: chromaBytes).mean
         XCTAssertEqual(chromaLuma, monoLuma, accuracy: 0.015)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.3 - 2026-12-26
+
+- **Balanced Organic Film Grain Calibration (`FR-443`–`FR-445`, `ADR-224`):**
+  - Re-calibrated `filmGrainKernel` (`MetalKernelLibrary.swift`) and its `FilmGrainStage` CPU fallback to the geometric midpoint between `2.5.1` and `2.5.2` (`grainPeriod` `0.95–3.8 × resScale` with `0.55` floor, unit-scaled `mono` and `dyeChroma`, strength `amount * (0.30 + 0.12 * roughness) * env`) while keeping zero-mean `nClump`, pure-chroma dye clouds, and `0.06 / 0.92` rolloff.
+  - Tuned built-in `FilmGrainPreset` defaults (`Natural Camera Sensor` `0.24`, `Portra 400 Fine` `0.42`, `Cinestill 800T` `0.56`, `Tri-X 400 Classic` `0.70`) and locked in both lower and upper std-dev bounds in `DarkLabRenderTests`.
+
 ## 2.5.2 - 2026-12-26
 
 - **Calibrated & Stronger Organic Film Grain (`FR-443`–`FR-445`, `ADR-224`):**

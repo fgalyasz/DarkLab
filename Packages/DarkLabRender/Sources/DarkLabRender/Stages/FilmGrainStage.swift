@@ -100,7 +100,7 @@ private final class FilmGrainProcessorKernel: CIImageProcessorKernel {
     private static func grainPeriod(width: Int, height: Int, size: Double) -> Double {
         let resScale = Double(max(min(width, height), 512)) / 1440.0
         let t = min(max(size, 0), 1)
-        return max((1.15 + (4.6 - 1.15) * t) * resScale, 0.65)
+        return max((0.95 + (3.8 - 0.95) * t) * resScale, 0.55)
     }
 
     private static func monoGrainSample(u: Double, v: Double, seed: UInt32, roughness: Double) -> Double {
@@ -112,7 +112,7 @@ private final class FilmGrainProcessorKernel: CIImageProcessorKernel {
         let w1 = 0.68 + (0.46 - 0.68) * rgh
         let w3 = 0.22 + (0.48 - 0.22) * rgh
         let clump = 1.0 + (0.60 + 1.35 * (nClump + 0.5) - 1.0) * rgh
-        return (n1 * w1 + n2 * 0.44 + n3 * w3) * clump * 1.25
+        return (n1 * w1 + n2 * 0.44 + n3 * w3) * clump
     }
 
     private static func dyeChromaSample(u: Double, v: Double, seed: UInt32) -> (Double, Double, Double) {
@@ -122,7 +122,7 @@ private final class FilmGrainProcessorKernel: CIImageProcessorKernel {
         let dg = quintic(du, dv, seed &+ 23)
         let db = quintic(du, dv, seed &+ 37)
         let lum = 0.2126 * dr + 0.7152 * dg + 0.0722 * db
-        return ((dr - lum) * 1.35, (dg - lum) * 1.35, (db - lum) * 1.35)
+        return (dr - lum, dg - lum, db - lum)
     }
 
     private static func applyGrainToPixel(
@@ -151,7 +151,7 @@ private final class FilmGrainProcessorKernel: CIImageProcessorKernel {
         let chroma = min(max(settings.chromaticity, 0), 1)
         let sr = linToSRGB(rgb.0), sg = linToSRGB(rgb.1), sb = linToSRGB(rgb.2)
         let lum = min(max(0.2126 * sr + 0.7152 * sg + 0.0722 * sb, 0), 1)
-        let str = min(max(settings.amount, 0), 1) * (0.40 + 0.16 * min(max(settings.roughness, 0), 1)) * grainEnv(lum: lum, s: settings)
+        let str = min(max(settings.amount, 0), 1) * (0.30 + 0.12 * min(max(settings.roughness, 0), 1)) * grainEnv(lum: lum, s: settings)
         outPtr[oIdx] = Float16(srgbToLin(min(max(sr + (mono + dye.0 * chroma) * str, 0), 1)))
         outPtr[oIdx + 1] = Float16(srgbToLin(min(max(sg + (mono + dye.1 * chroma) * str, 0), 1)))
         outPtr[oIdx + 2] = Float16(srgbToLin(min(max(sb + (mono + dye.2 * chroma) * str, 0), 1)))
