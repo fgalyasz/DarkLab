@@ -74,17 +74,95 @@ public struct SceneStats: Codable, Equatable, Sendable {
 public enum AIAutoDevelopSolver {
     public static func solve(
         stats: SceneStats,
+        baseRecipe: EditRecipe = .identity,
         naturalCamera: Bool = true,
         strength: Double = 1.0
     ) -> EditRecipe {
         let s = min(max(strength, 0), 1)
-        var target = EditRecipe.identity
-        applyExposureAndContrast(stats: stats, into: &target)
-        applySceneColor(stats: stats, into: &target)
-        if naturalCamera {
-            applyDeSmartphoneCalibration(stats: stats, into: &target)
+        if baseRecipe == .identity {
+            var target = EditRecipe.identity
+            applyExposureAndContrast(stats: stats, into: &target)
+            applySceneColor(stats: stats, into: &target)
+            if naturalCamera {
+                applyDeSmartphoneCalibration(stats: stats, into: &target)
+            }
+            return RecipeSync.blend(from: .identity, to: target, amount: s)
         }
-        return RecipeSync.blend(from: .identity, to: target, amount: s)
+        var target = baseRecipe
+        applyIncrementalTone(stats: stats, into: &target)
+        applyIncrementalColor(stats: stats, into: &target)
+        if naturalCamera {
+            applyIncrementalDeSmartphone(stats: stats, into: &target)
+        }
+        return RecipeSync.blend(from: baseRecipe, to: target, amount: s)
+    }
+
+    public static func solveWhiteBalance(stats: SceneStats, baseRecipe: EditRecipe) -> EditRecipe {
+        var out = baseRecipe
+        let deltaK = abs(stats.warmthBias) > 0.02 ? -stats.warmthBias * 900.0 : 0.0
+        out.wb.temp = clamp(baseRecipe.wb.temp + deltaK, 3000, 8500)
+        return out
+    }
+
+    public static func solveBasicTone(stats: SceneStats, baseRecipe: EditRecipe) -> EditRecipe {
+        var out = baseRecipe
+        applyIncrementalTone(stats: stats, into: &out)
+        return out
+    }
+
+    private static func applyIncrementalTone(stats: SceneStats, into r: inout EditRecipe) {
+        let targetMean = stats.category == .indoorLowLight ? 0.44 : 0.48
+        let lumGap = targetMean - stats.meanLuminance
+        if abs(lumGap) > 0.025 {
+            let rawEV = clamp(lumGap * 1.1, -0.8, 0.8)
+            let headroom = stats.category != .backlit && stats.p95Luminance > 0.82
+                ? clamp((0.94 - stats.p95Luminance) * 0.85, 0.0, 0.25)
+                : 0.8
+            r.tone.exposure = clamp(r.tone.exposure + min(rawEV, headroom), -2.5, 2.5)
+        }
+        if stats.shadowClippedRatio > 0.02 || stats.darkToneRatio > 0.24 {
+            let lift = clamp(stats.shadowClippedRatio * 1.8 + max(stats.darkToneRatio - 0.24, 0) * 0.35, 0, 0.25)
+            r.tone.shadows = clamp(r.tone.shadows + lift, -1, 1)
+        }
+        if stats.highlightClippedRatio > 0.02 || stats.p95Luminance > 0.90 {
+            let rec = clamp(stats.highlightClippedRatio * 2.5 + max(stats.p95Luminance - 0.90, 0) * 1.2, 0, 0.30)
+            r.tone.highlights = clamp(r.tone.highlights - rec, -1, 1)
+        }
+        if stats.dynamicRange < 0.62 {
+            r.tone.contrast = clamp(r.tone.contrast + (0.65 - stats.dynamicRange) * 0.35, -1, 1)
+        }
+        if stats.shadowClippedRatio > 0.05 {
+            r.tone.blacks = clamp(r.tone.blacks + 0.06, -1, 1)
+            r.toneCurve.darks = clamp(r.toneCurve.darks + 0.04, -0.5, 0.5)
+        }
+    }
+
+    private static func applyIncrementalColor(stats: SceneStats, into r: inout EditRecipe) {
+        if abs(stats.warmthBias) > 0.02 {
+            r.wb.temp = clamp(r.wb.temp - stats.warmthBias * 900, 3000, 8500)
+        }
+        if stats.saturationMean < 0.32 {
+            r.presence.vibrance = clamp(r.presence.vibrance + (0.35 - stats.saturationMean) * 0.5, -1, 1)
+        }
+        if stats.category == .backlit && !r.masks.contains(where: { $0.name == "AI Subject Relight" }) {
+            r.masks.append(LocalMask(kind: .subject, name: "AI Subject Relight", exposure: 0.35, contrast: 0.06))
+        }
+    }
+
+    private static func applyIncrementalDeSmartphone(stats: SceneStats, into r: inout EditRecipe) {
+        if abs(r.presence.texture) < 0.001 {
+            r.presence.texture = stats.hasFaces ? -0.02 : 0.08
+        }
+        if abs(r.presence.clarity) < 0.001 {
+            r.presence.clarity = stats.hasFaces ? 0.12 : 0.16
+        }
+        if r.detail.deSmartphoneHalo < 0.001 {
+            r.detail.deSmartphoneHalo = 0.30
+        }
+        if r.filmGrain.amount < 0.001 {
+            r.filmGrain = FilmGrainPreset.naturalSensor.settings
+        }
+        r.printIntent.deSmartphone = true
     }
 
     private static func applyExposureAndContrast(stats: SceneStats, into r: inout EditRecipe) {

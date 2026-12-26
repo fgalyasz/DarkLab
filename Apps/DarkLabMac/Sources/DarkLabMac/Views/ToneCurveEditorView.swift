@@ -85,7 +85,7 @@ public struct ToneCurveEditorView: View {
                         setPoints(updated, recordHistory: false)
                     }
                     .onEnded { _ in
-                        setPoints(currentPoints, recordHistory: true)
+                        vm.commitRecipeAction(label: "Tone Curve \(channel.rawValue)", detail: "\(currentPoints.count) pts", actionKind: .toneCurve)
                     }
             )
         }
@@ -94,30 +94,42 @@ public struct ToneCurveEditorView: View {
 
     private var parametricSliders: some View {
         VStack(spacing: 4) {
-            compactSlider("Shadows Lift", keyPath: \.toneCurve.shadowsLift, range: 0...0.35)
-            compactSlider("Darks", keyPath: \.toneCurve.darks, range: -0.5...0.5)
-            compactSlider("Lights", keyPath: \.toneCurve.lights, range: -0.5...0.5)
-            compactSlider("Highlights", keyPath: \.toneCurve.highlightsLift, range: -0.35...0.35)
+            compactSlider("Shadows Lift", label: "Curve Shadows Lift", keyPath: \.toneCurve.shadowsLift, range: 0...0.35)
+            compactSlider("Darks", label: "Curve Darks", keyPath: \.toneCurve.darks, range: -0.5...0.5)
+            compactSlider("Lights", label: "Curve Lights", keyPath: \.toneCurve.lights, range: -0.5...0.5)
+            compactSlider("Highlights", label: "Curve Highlights", keyPath: \.toneCurve.highlightsLift, range: -0.35...0.35)
         }
     }
 
-    private func compactSlider(_ title: String, keyPath: WritableKeyPath<EditRecipe, Double>, range: ClosedRange<Double>) -> some View {
+    private func compactSlider(_ title: String, label: String, keyPath: WritableKeyPath<EditRecipe, Double>, range: ClosedRange<Double>) -> some View {
         let binding = Binding<Double>(
             get: { vm.activeRecipe[keyPath: keyPath] },
             set: { val in
                 var r = vm.activeRecipe
                 r[keyPath: keyPath] = val
-                vm.updateRecipe(r, label: "Tone Curve")
+                vm.previewRecipe(r)
             }
         )
         return VStack(spacing: 1) {
             HStack {
                 Text(title).font(.caption2).foregroundStyle(.secondary)
-                    .onTapGesture(count: 2) { binding.wrappedValue = 0 }
+                    .onTapGesture(count: 2) {
+                        binding.wrappedValue = 0
+                        vm.commitRecipeAction(label: "Reset \(label)", detail: "0.00", actionKind: .toneCurve)
+                    }
                 Spacer()
                 Text(String(format: "%.2f", binding.wrappedValue)).font(.caption2.monospaced())
             }
-            Slider(value: binding, in: range).controlSize(.mini)
+            Slider(
+                value: binding,
+                in: range,
+                onEditingChanged: { editing in
+                    if !editing {
+                        vm.commitRecipeAction(label: label, detail: String(format: "%.2f", binding.wrappedValue), actionKind: .toneCurve)
+                    }
+                }
+            )
+            .controlSize(.mini)
         }
     }
 
@@ -138,7 +150,11 @@ public struct ToneCurveEditorView: View {
         case .green: r.toneCurve.greenPoints = pts
         case .blue: r.toneCurve.bluePoints = pts
         }
-        vm.updateRecipe(r, label: "Tone Curve \(channel.rawValue)", recordHistoryNow: recordHistory)
+        if recordHistory {
+            vm.updateRecipe(r, label: "Tone Curve \(channel.rawValue)", detail: "\(pts.count) pts", actionKind: .toneCurve, recordHistoryNow: true)
+        } else {
+            vm.previewRecipe(r)
+        }
     }
 
     private func resetCurrentChannel() {

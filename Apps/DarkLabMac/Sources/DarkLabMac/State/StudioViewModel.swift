@@ -105,6 +105,7 @@ public final class StudioViewModel {
     public var userPresets: [UserPreset] = []
     public var activePresetId: UUID?
     public var presetBaseRecipe: EditRecipe?
+    public var presetTargetRecipe: EditRecipe?
     public var presetAmount: Double = 1.0
     public var batchSaveProgress: BatchSaveProgress?
     public var batchSaveSummary: BatchSaveSummary?
@@ -120,6 +121,8 @@ public final class StudioViewModel {
     private var historyDebounceTask: Task<Void, Never>?
     private var pendingHistoryAssetId: String?
     private var pendingHistoryLabel: String?
+    private var pendingHistoryDetail: String?
+    private var pendingHistoryKind: EditActionKind = .adjustment
     private var pendingHistoryRecipe: EditRecipe?
 
     public init(
@@ -317,7 +320,7 @@ public final class StudioViewModel {
     private func applyReconciledDocument(sourceDoc: AssetEditDocument?, storeDoc: AssetEditDocument?, for id: String) {
         if let resolved = Self.reconcileDocument(sourceDoc: sourceDoc, storeDoc: storeDoc) {
             if recipesByAssetId[id] == nil {
-                recipesByAssetId[id] = resolved.recipe
+                recipesByAssetId[id] = resolved.history.current
             }
             if historyByAssetId[id] == nil {
                 historyByAssetId[id] = resolved.history
@@ -339,7 +342,7 @@ public final class StudioViewModel {
         case (.none, .some(let d)):
             return d
         case (.some(let s), .some(let d)):
-            if s.history.entries.count <= 2 && d.history.entries.count > s.history.entries.count && d.recipe == s.recipe {
+            if d.recipe == s.recipe && d.history.entries.count >= s.history.entries.count {
                 return d
             }
             return d.updatedAt >= s.updatedAt ? d : s
@@ -389,10 +392,20 @@ public final class StudioViewModel {
         lastAutoSavedAt = doc.updatedAt
     }
 
-    public func recordBatchEdit(for assetId: String, recipe: EditRecipe, label: String) {
+    public func recordBatchEdit(
+        for assetId: String,
+        recipe: EditRecipe,
+        label: String,
+        detail: String? = nil,
+        actionKind: EditActionKind = .adjustment
+    ) {
+        let prevGeo = recipesByAssetId[assetId]?.geometry
         recipesByAssetId[assetId] = recipe
+        if prevGeo != recipe.geometry {
+            resolvedMasksByAssetId[assetId] = nil
+        }
         var stack = historyByAssetId[assetId] ?? EditHistoryStack(initial: .identity, label: "Original")
-        stack.push(recipe, label: label)
+        stack.push(recipe, label: label, detail: detail, actionKind: actionKind)
         historyByAssetId[assetId] = stack
         persistHistoryStep(for: assetId)
     }
@@ -403,18 +416,73 @@ public final class StudioViewModel {
         guard let assetId = pendingHistoryAssetId,
               let label = pendingHistoryLabel,
               let recipe = pendingHistoryRecipe else { return }
+        let detail = pendingHistoryDetail
+        let kind = pendingHistoryKind
         pendingHistoryAssetId = nil
         pendingHistoryLabel = nil
+        pendingHistoryDetail = nil
+        pendingHistoryKind = .adjustment
         pendingHistoryRecipe = nil
         var stack = historyByAssetId[assetId] ?? EditHistoryStack(initial: .identity, label: "Original")
-        stack.push(recipe, label: label)
+        stack.push(recipe, label: label, detail: detail, actionKind: kind)
         historyByAssetId[assetId] = stack
         persistHistoryStep(for: assetId)
     }
 
-    public func updateRecipe(_ recipe: EditRecipe, label: String = "Adjustment", recordHistoryNow: Bool = false) {
+    public func previewRecipe(_ recipe: EditRecipe) {
         guard let id = activeAssetId else { return }
+        if pendingHistoryAssetId != nil {
+            flushPendingHistory()
+        }
+        let prevGeo = recipesByAssetId[id]?.geometry
         recipesByAssetId[id] = recipe
+        if prevGeo != recipe.geometry {
+            resolvedMasksByAssetId[id] = nil
+            resolveMasksIfNeeded(for: id)
+        }
+        reRenderActive()
+    }
+
+    public func commitRecipeAction(
+        label: String,
+        detail: String? = nil,
+        actionKind: EditActionKind = .adjustment
+    ) {
+        guard let id = activeAssetId else { return }
+        historyDebounceTask?.cancel()
+        historyDebounceTask = nil
+        pendingHistoryAssetId = nil
+        pendingHistoryLabel = nil
+        pendingHistoryDetail = nil
+        pendingHistoryKind = .adjustment
+        pendingHistoryRecipe = nil
+        let recipe = activeRecipe
+        var stack = historyByAssetId[id] ?? EditHistoryStack(initial: .identity, label: "Original")
+        guard recipe != stack.current else { return }
+        stack.push(recipe, label: label, detail: detail, actionKind: actionKind)
+        historyByAssetId[id] = stack
+        persistHistoryStep(for: id)
+        if autoSyncEnabled {
+            for targetId in selectedAssetIds where targetId != id {
+                recordBatchEdit(for: targetId, recipe: recipe, label: label, detail: detail, actionKind: actionKind)
+            }
+        }
+    }
+
+    public func updateRecipe(
+        _ recipe: EditRecipe,
+        label: String = "Adjustment",
+        detail: String? = nil,
+        actionKind: EditActionKind = .adjustment,
+        recordHistoryNow: Bool = false
+    ) {
+        guard let id = activeAssetId else { return }
+        let prevGeo = recipesByAssetId[id]?.geometry
+        recipesByAssetId[id] = recipe
+        if prevGeo != recipe.geometry {
+            resolvedMasksByAssetId[id] = nil
+            resolveMasksIfNeeded(for: id)
+        }
         if recordHistoryNow {
             if pendingHistoryLabel != label || pendingHistoryAssetId != id {
                 flushPendingHistory()
@@ -422,10 +490,12 @@ public final class StudioViewModel {
                 historyDebounceTask?.cancel()
                 pendingHistoryAssetId = nil
                 pendingHistoryLabel = nil
+                pendingHistoryDetail = nil
+                pendingHistoryKind = .adjustment
                 pendingHistoryRecipe = nil
             }
             var stack = historyByAssetId[id] ?? EditHistoryStack(initial: .identity, label: "Original")
-            stack.push(recipe, label: label)
+            stack.push(recipe, label: label, detail: detail, actionKind: actionKind)
             historyByAssetId[id] = stack
             persistHistoryStep(for: id)
         } else {
@@ -434,6 +504,8 @@ public final class StudioViewModel {
             }
             pendingHistoryAssetId = id
             pendingHistoryLabel = label
+            pendingHistoryDetail = detail
+            pendingHistoryKind = actionKind
             pendingHistoryRecipe = recipe
             historyDebounceTask?.cancel()
             historyDebounceTask = Task {
@@ -444,7 +516,7 @@ public final class StudioViewModel {
         }
         if autoSyncEnabled {
             for targetId in selectedAssetIds where targetId != id {
-                recordBatchEdit(for: targetId, recipe: recipe, label: label)
+                recordBatchEdit(for: targetId, recipe: recipe, label: label, detail: detail, actionKind: actionKind)
             }
         }
         reRenderActive()
@@ -507,8 +579,12 @@ public final class StudioViewModel {
 
     private func resolveSingleMask(_ mask: LocalMask, for assetId: String, from source: CIImage?) {
         guard mask.kind != .radialGradient && mask.kind != .linearGradient,
-              let source,
-              let cg = MetalKernelLibrary.shared.ciContext.createCGImage(source, from: source.extent),
+              let source else {
+            return
+        }
+        let geometry = recipesByAssetId[assetId]?.geometry ?? GeometrySettings()
+        let aligned = GeometryStage.apply(source, geometry: geometry)
+        guard let cg = MetalKernelLibrary.shared.ciContext.createCGImage(aligned, from: aligned.extent),
               let generated = SemanticMaskGenerator.generateMask(for: mask.kind, in: cg) else {
             return
         }
@@ -578,12 +654,18 @@ public final class StudioViewModel {
     }
 
     public func applyEyedropper(at normalizedPoint: CGPoint) {
-        guard let src = activePreviewCI ?? activeOriginalCI,
+        guard let src = renderedCI ?? activePreviewCI ?? activeOriginalCI,
               let rgb = PixelColorSampler.sampleSRGB(from: src, normalizedPoint: normalizedPoint) else { return }
         var r = activeRecipe
         r.wb = WhiteBalanceSampler.solveTempTint(r: rgb.0, g: rgb.1, b: rgb.2, current: r.wb)
         isEyedropperActive = false
-        updateRecipe(r, label: "WB Eyedropper", recordHistoryNow: true)
+        updateRecipe(
+            r,
+            label: "WB Eyedropper",
+            detail: "\(Int(r.wb.temp)) K",
+            actionKind: .whiteBalance,
+            recordHistoryNow: true
+        )
         statusBanner = "WB Eyedropper: \(Int(r.wb.temp)) K, Tint \(Int(r.wb.tint))"
     }
 
@@ -614,7 +696,7 @@ public final class StudioViewModel {
 
     private func scheduleHistogramUpdate(for image: CIImage) {
         histogramTask?.cancel()
-        nonisolated(unsafe) let targetImage = image
+        let targetImage = image
         histogramTask = Task.detached(priority: .utility) {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
@@ -638,8 +720,10 @@ public final class StudioViewModel {
     public func undo() {
         flushPendingHistory()
         guard let id = activeAssetId, var stack = historyByAssetId[id], let prev = stack.undo() else { return }
+        let prevGeo = recipesByAssetId[id]?.geometry
         historyByAssetId[id] = stack
         recipesByAssetId[id] = prev
+        if prevGeo != prev.geometry { resolvedMasksByAssetId[id] = nil }
         persistHistoryStep(for: id)
         resolveMasksIfNeeded(for: id)
         reRenderActive()
@@ -648,8 +732,10 @@ public final class StudioViewModel {
     public func redo() {
         flushPendingHistory()
         guard let id = activeAssetId, var stack = historyByAssetId[id], let next = stack.redo() else { return }
+        let prevGeo = recipesByAssetId[id]?.geometry
         historyByAssetId[id] = stack
         recipesByAssetId[id] = next
+        if prevGeo != next.geometry { resolvedMasksByAssetId[id] = nil }
         persistHistoryStep(for: id)
         resolveMasksIfNeeded(for: id)
         reRenderActive()
@@ -710,28 +796,37 @@ public final class StudioViewModel {
     }
 
     public func applyPreset(_ preset: UserPreset) {
+        let base = activeRecipe
+        let composed = RecipeSync.applyPreset(preset.recipe, onto: base)
         activePresetId = preset.id
-        presetBaseRecipe = activeRecipe
+        presetBaseRecipe = base
+        presetTargetRecipe = composed
         presetAmount = 1.0
-        updateRecipe(preset.recipe, label: "Preset: \(preset.name)", recordHistoryNow: true)
+        updateRecipe(composed, label: "Preset: \(preset.name)", detail: "100%", actionKind: .preset, recordHistoryNow: true)
     }
 
     public func updatePresetAmount(_ amount: Double) {
         let clamped = min(max(amount, 0), 1)
         presetAmount = clamped
+        guard let base = presetBaseRecipe, let target = presetTargetRecipe else { return }
+        let blended = RecipeSync.blend(from: base, to: target, amount: clamped)
+        previewRecipe(blended)
+    }
+
+    public func commitPresetAmount() {
         guard let id = activePresetId,
               let preset = userPresets.first(where: { $0.id == id }) else { return }
-        let base = presetBaseRecipe ?? .identity
-        let blended = RecipeSync.blend(from: base, to: preset.recipe, amount: clamped)
-        updateRecipe(blended, label: "Preset \(Int(clamped * 100))%", recordHistoryNow: false)
+        commitRecipeAction(label: "Preset: \(preset.name)", detail: "\(Int(presetAmount * 100))%", actionKind: .preset)
     }
 
     public func jumpToHistory(index: Int) {
         flushPendingHistory()
         guard let id = activeAssetId, var stack = historyByAssetId[id],
               let recipe = stack.jump(to: index) else { return }
+        let prevGeo = recipesByAssetId[id]?.geometry
         historyByAssetId[id] = stack
         recipesByAssetId[id] = recipe
+        if prevGeo != recipe.geometry { resolvedMasksByAssetId[id] = nil }
         persistHistoryStep(for: id)
         resolveMasksIfNeeded(for: id)
         reRenderActive()
@@ -825,8 +920,7 @@ public final class StudioViewModel {
                 jpeg = try PrintExporter.renderData(orig, recipe: recipe, format: .jpeg, quality: 0.94, resolvedMasks: masks)
             }
             if mode == .saveAsNewCopy {
-                let newId = try await PhotoLibraryAssetSaver.saveImageData(jpeg, fileExtension: "jpg", albumName: "")
-                try? editHistoryStore?.upsert(assetId: newId, document: doc)
+                _ = try await PhotoLibraryAssetSaver.saveImageData(jpeg, fileExtension: "jpg", albumName: "")
                 statusBanner = "Saved new photo copy to Apple Photos (original untouched)"
             } else {
                 guard let session = activeSession else {
@@ -834,6 +928,7 @@ public final class StudioViewModel {
                     return
                 }
                 try await AssetEditingSaver.shared.commitDocument(session: session, renderedJPEGData: jpeg, document: doc)
+                activeSession = try? await AssetEditingLoader.loadEditingSession(for: asset.id)
                 statusBanner = "Updated \(asset.filename) in Apple Photos (original preserved)"
             }
         } catch {
@@ -896,13 +991,18 @@ public final class StudioViewModel {
         let targets = targetAssetsForAI
         var appliedCount = 0
         for asset in targets {
-            if let cg = await loadCGImage(for: asset) {
+            if let cg = await loadCurrentRenderedCGImage(for: asset) {
                 let stats = SceneStatsExtractor.extract(from: cg)
-                let solved = AIAutoDevelopSolver.solve(stats: stats, naturalCamera: naturalCamera, strength: 1.0)
-                recordBatchEdit(for: asset.id, recipe: solved, label: "AI Auto-Develop")
-                for mask in solved.masks {
-                    resolveSingleMask(mask, for: asset.id, from: CIImage(cgImage: cg))
-                }
+                let base = recipesByAssetId[asset.id] ?? .identity
+                let solved = AIAutoDevelopSolver.solve(stats: stats, baseRecipe: base, naturalCamera: naturalCamera, strength: 1.0)
+                recordBatchEdit(
+                    for: asset.id,
+                    recipe: solved,
+                    label: "AI Auto-Develop",
+                    detail: naturalCamera ? "Natural" : "Standard",
+                    actionKind: .aiAutoDevelop
+                )
+                resolveMasksIfNeeded(for: asset.id)
                 appliedCount += 1
             }
         }
@@ -912,6 +1012,76 @@ public final class StudioViewModel {
         } else {
             statusBanner = "AI Auto-Develop could not load image data for selection."
         }
+    }
+
+    public func runAIWhiteBalanceOnSelection() async {
+        isBusy = true
+        defer { isBusy = false }
+        var appliedCount = 0
+        for asset in targetAssetsForAI {
+            if let cg = await loadCurrentRenderedCGImage(for: asset) {
+                let stats = SceneStatsExtractor.extract(from: cg)
+                let base = recipesByAssetId[asset.id] ?? .identity
+                let solved = AIAutoDevelopSolver.solveWhiteBalance(stats: stats, baseRecipe: base)
+                recordBatchEdit(
+                    for: asset.id,
+                    recipe: solved,
+                    label: "AI White Balance",
+                    detail: "\(Int(solved.wb.temp)) K",
+                    actionKind: .whiteBalance
+                )
+                appliedCount += 1
+            }
+        }
+        reRenderActive()
+        statusBanner = appliedCount > 0 ? "AI White Balance applied to \(appliedCount) photo(s)" : "AI White Balance could not load image data."
+    }
+
+    public func runAIBasicToneOnSelection() async {
+        isBusy = true
+        defer { isBusy = false }
+        var appliedCount = 0
+        for asset in targetAssetsForAI {
+            if let cg = await loadCurrentRenderedCGImage(for: asset) {
+                let stats = SceneStatsExtractor.extract(from: cg)
+                let base = recipesByAssetId[asset.id] ?? .identity
+                let solved = AIAutoDevelopSolver.solveBasicTone(stats: stats, baseRecipe: base)
+                recordBatchEdit(
+                    for: asset.id,
+                    recipe: solved,
+                    label: "AI Basic Tone",
+                    detail: String(format: "%+.2f EV", solved.tone.exposure),
+                    actionKind: .tone
+                )
+                appliedCount += 1
+            }
+        }
+        reRenderActive()
+        statusBanner = appliedCount > 0 ? "AI Basic Tone applied to \(appliedCount) photo(s)" : "AI Basic Tone could not load image data."
+    }
+
+    public func loadCurrentRenderedCGImage(for asset: PhotoAssetItem, includeCrop: Bool = true) async -> CGImage? {
+        guard let baseCI = await loadBaseCIImage(for: asset) else { return nil }
+        var recipe = recipesByAssetId[asset.id] ?? .identity
+        if !includeCrop { recipe.geometry.cropRect = .full }
+        let masks = resolvedMasksByAssetId[asset.id] ?? [:]
+        let depth = asset.id == activeAssetId ? activeDepthDisparityCI : nil
+        let rendered = RenderPipeline.render(baseCI, recipe: recipe, resolvedMasks: masks, depthDisparity: depth, interactivePreview: true)
+        return MetalKernelLibrary.shared.ciContext.createCGImage(rendered, from: rendered.extent)
+    }
+
+    private func loadBaseCIImage(for asset: PhotoAssetItem) async -> CIImage? {
+        if asset.id == activeAssetId, let ci = activePreviewCI ?? activeOriginalCI {
+            return ci
+        }
+        if let url = asset.localURL,
+           let ci = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) {
+            return ci
+        }
+        if let cg = await photoRepo.loadThumbnail(for: asset.id, targetSize: CGSize(width: 1024, height: 1024)) {
+            return CIImage(cgImage: cg)
+        }
+        return nil
     }
 
     public func loadCGImage(for asset: PhotoAssetItem) async -> CGImage? {

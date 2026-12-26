@@ -11,10 +11,12 @@ public enum ColorWheelRole: String, CaseIterable, Sendable {
 public struct ColorWheelControlView: View {
     @Binding public var wheel: ColorWheel
     public let size: CGFloat
+    public let onCommit: () -> Void
 
-    public init(wheel: Binding<ColorWheel>, size: CGFloat = 132) {
+    public init(wheel: Binding<ColorWheel>, size: CGFloat = 132, onCommit: @escaping () -> Void = {}) {
         self._wheel = wheel
         self.size = size
+        self.onCommit = onCommit
     }
 
     public var body: some View {
@@ -67,10 +69,14 @@ public struct ColorWheelControlView: View {
                     wheel.hue = hs.hue
                     wheel.saturation = hs.saturation
                 }
+                .onEnded { _ in
+                    onCommit()
+                }
         )
         .onTapGesture(count: 2) {
             wheel.hue = 0
             wheel.saturation = 0
+            onCommit()
         }
     }
 }
@@ -96,7 +102,14 @@ public struct ColorGradingCardView: View {
 
             HStack {
                 Spacer()
-                ColorWheelControlView(wheel: wheelBinding)
+                ColorWheelControlView(wheel: wheelBinding) {
+                    let w = wheelBinding.wrappedValue
+                    vm.commitRecipeAction(
+                        label: "Grading \(role.rawValue)",
+                        detail: String(format: "%.0f° %.0f%%", w.hue, w.saturation * 100),
+                        actionKind: .colorGrading
+                    )
+                }
                 Spacer()
             }
 
@@ -107,17 +120,18 @@ public struct ColorGradingCardView: View {
                 Spacer()
                 Button("Reset") {
                     wheelBinding.wrappedValue = ColorWheel()
+                    vm.commitRecipeAction(label: "Reset Grading \(role.rawValue)", actionKind: .colorGrading)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
             }
 
-            gradingSlider("Luminance", value: Binding(
+            gradingSlider("Luminance", label: "Grading \(role.rawValue) Lum", value: Binding(
                 get: { wheelBinding.wrappedValue.luminance },
                 set: { val in var w = wheelBinding.wrappedValue; w.luminance = val; wheelBinding.wrappedValue = w }
             ), range: -1...1, defaultVal: 0)
-            gradingSlider("Blending", value: recipeBinding(\.colorGrading.blending, label: "Grading Blending"), range: 0...1, defaultVal: 0.5)
-            gradingSlider("Balance", value: recipeBinding(\.colorGrading.balance, label: "Grading Balance"), range: -1...1, defaultVal: 0)
+            gradingSlider("Blending", label: "Grading Blending", value: recipeBinding(\.colorGrading.blending), range: 0...1, defaultVal: 0.5)
+            gradingSlider("Balance", label: "Grading Balance", value: recipeBinding(\.colorGrading.balance), range: -1...1, defaultVal: 0)
         }
     }
 
@@ -139,31 +153,43 @@ public struct ColorGradingCardView: View {
                 case .highlights: r.colorGrading.highlights = newVal
                 case .global: r.colorGrading.global = newVal
                 }
-                vm.updateRecipe(r, label: "Color Grading (\(role.rawValue))")
+                vm.previewRecipe(r)
             }
         )
     }
 
-    private func recipeBinding(_ keyPath: WritableKeyPath<EditRecipe, Double>, label: String) -> Binding<Double> {
+    private func recipeBinding(_ keyPath: WritableKeyPath<EditRecipe, Double>) -> Binding<Double> {
         Binding(
             get: { vm.activeRecipe[keyPath: keyPath] },
             set: { newVal in
                 var r = vm.activeRecipe
                 r[keyPath: keyPath] = newVal
-                vm.updateRecipe(r, label: label)
+                vm.previewRecipe(r)
             }
         )
     }
 
-    private func gradingSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, defaultVal: Double) -> some View {
+    private func gradingSlider(_ title: String, label: String, value: Binding<Double>, range: ClosedRange<Double>, defaultVal: Double) -> some View {
         VStack(spacing: 1) {
             HStack {
                 Text(title).font(.caption2).foregroundStyle(.secondary)
-                    .onTapGesture(count: 2) { value.wrappedValue = defaultVal }
+                    .onTapGesture(count: 2) {
+                        value.wrappedValue = defaultVal
+                        vm.commitRecipeAction(label: "Reset \(label)", detail: String(format: "%.2f", defaultVal), actionKind: .colorGrading)
+                    }
                 Spacer()
                 Text(String(format: "%.2f", value.wrappedValue)).font(.caption2.monospaced())
             }
-            Slider(value: value, in: range).controlSize(.mini)
+            Slider(
+                value: value,
+                in: range,
+                onEditingChanged: { editing in
+                    if !editing {
+                        vm.commitRecipeAction(label: label, detail: String(format: "%.2f", value.wrappedValue), actionKind: .colorGrading)
+                    }
+                }
+            )
+            .controlSize(.mini)
         }
     }
 }

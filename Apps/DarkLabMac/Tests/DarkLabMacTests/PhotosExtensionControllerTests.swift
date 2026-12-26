@@ -38,4 +38,22 @@ final class PhotosExtensionControllerTests: XCTestCase {
         XCTAssertFalse(controller.shouldShowCancelConfirmation)
         controller.cancelContentEditing()
     }
+
+    func testApplyAndEncodePreservesExistingDocumentHistory() throws {
+        let input = CIImage(color: CIColor(red: 0.4, green: 0.5, blue: 0.6, alpha: 1.0))
+            .cropped(to: CGRect(x: 0, y: 0, width: 48, height: 48))
+        var r1 = EditRecipe.identity
+        r1.tone.exposure = 0.5
+        var stack = EditHistoryStack(initial: .identity, label: "Original")
+        stack.push(r1, label: "Exposure", detail: "+0.50", actionKind: .tone)
+        let existing = AssetEditDocument(recipe: r1, history: stack)
+
+        var r2 = r1
+        r2.wb.temp = 6400
+        let (_, adj) = try PhotosExtensionProcessor.applyAndEncode(inputImage: input, recipe: r2, existingDocument: existing)
+        let decodedDoc = PhotosExtensionProcessor.decodeDocument(from: adj)
+        XCTAssertEqual(decodedDoc.history.entries.count, 3)
+        XCTAssertEqual(decodedDoc.history.entries[1].label, "Exposure")
+        XCTAssertEqual(decodedDoc.recipe.wb.temp, 6400, accuracy: 0.1)
+    }
 }

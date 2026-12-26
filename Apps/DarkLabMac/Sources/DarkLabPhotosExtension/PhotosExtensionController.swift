@@ -12,26 +12,36 @@ public enum PhotosExtensionProcessor {
         AdjustmentDataCodec.canHandle(adjustmentData)
     }
 
-    public static func decodeRecipe(from adjustmentData: PHAdjustmentData?) -> EditRecipe {
+    public static func decodeDocument(from adjustmentData: PHAdjustmentData?) -> AssetEditDocument {
         guard let data = adjustmentData, canHandle(data),
-              let decoded = try? AdjustmentDataCodec.decode(data) else {
-            return .identity
+              let decoded = try? AdjustmentDataCodec.decodeDocument(data) else {
+            return AssetEditDocument()
         }
         return decoded
     }
 
+    public static func decodeRecipe(from adjustmentData: PHAdjustmentData?) -> EditRecipe {
+        decodeDocument(from: adjustmentData).recipe
+    }
+
     public static func applyAndEncode(
         inputImage: CIImage,
-        recipe: EditRecipe
+        recipe: EditRecipe,
+        existingDocument: AssetEditDocument = AssetEditDocument()
     ) throws -> (jpegData: Data, adjustmentData: PHAdjustmentData) {
         let jpeg = try PrintExporter.renderData(inputImage, recipe: recipe, format: .jpeg, quality: 0.94)
-        let adj = try AdjustmentDataCodec.encode(recipe)
+        var doc = existingDocument
+        doc.recipe = recipe
+        doc.history.push(recipe, label: "Photos Extension Edit", actionKind: .adjustment)
+        doc.updatedAt = Date()
+        let adj = try AdjustmentDataCodec.encodeDocument(doc)
         return (jpeg, adj)
     }
 }
 
 public final class PhotosExtensionController: NSViewController, PHContentEditingController {
     private var input: PHContentEditingInput?
+    private var baseDocument: AssetEditDocument = AssetEditDocument()
     public private(set) var recipe: EditRecipe = .identity
 
     public var shouldShowCancelConfirmation: Bool {
@@ -48,7 +58,8 @@ public final class PhotosExtensionController: NSViewController, PHContentEditing
 
     public func startContentEditing(with contentEditingInput: PHContentEditingInput, placeholderImage: NSImage) {
         input = contentEditingInput
-        recipe = PhotosExtensionProcessor.decodeRecipe(from: contentEditingInput.adjustmentData)
+        baseDocument = PhotosExtensionProcessor.decodeDocument(from: contentEditingInput.adjustmentData)
+        recipe = baseDocument.recipe
     }
 
     public func finishContentEditing(completionHandler: @escaping (PHContentEditingOutput?) -> Void) {
@@ -58,13 +69,18 @@ public final class PhotosExtensionController: NSViewController, PHContentEditing
         }
         let output = PHContentEditingOutput(contentEditingInput: input)
         let currentRecipe = recipe
+        let currentDoc = baseDocument
         let fullURL = input.fullSizeImageURL
         nonisolated(unsafe) let handler = completionHandler
         nonisolated(unsafe) let out = output
         DispatchQueue.global(qos: .userInitiated).async {
             guard let url = fullURL,
                   let ci = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]),
-                  let (jpeg, adj) = try? PhotosExtensionProcessor.applyAndEncode(inputImage: ci, recipe: currentRecipe) else {
+                  let (jpeg, adj) = try? PhotosExtensionProcessor.applyAndEncode(
+                      inputImage: ci,
+                      recipe: currentRecipe,
+                      existingDocument: currentDoc
+                  ) else {
                 handler(nil)
                 return
             }

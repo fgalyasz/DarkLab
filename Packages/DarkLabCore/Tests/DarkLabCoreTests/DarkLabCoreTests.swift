@@ -374,4 +374,109 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertEqual(trimmed.history.entries.first?.label, "Original")
         XCTAssertEqual(trimmed.history.current, bigStack.current)
     }
+
+    func testAIAutoDevelopBuildsOnPreviousPhaseAndConverges() {
+        var base = EditRecipe.identity
+        base.geometry.cropRect = CropRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)
+        base.geometry.rotation90 = 90
+        base.portraitDepth = PortraitDepthSettings(isEnabled: true, aperture: 2.0)
+        base.filmGrain = FilmGrainPreset.triX400.settings
+        base.tone.exposure = 0.45
+
+        let balanced = SceneStats(
+            category: .general,
+            meanLuminance: 0.48,
+            highlightClippedRatio: 0.0,
+            shadowClippedRatio: 0.0,
+            dynamicRange: 0.72,
+            saturationMean: 0.36,
+            warmthBias: 0.0,
+            darkToneRatio: 0.15,
+            p05Luminance: 0.05,
+            p95Luminance: 0.86
+        )
+        let converged = AIAutoDevelopSolver.solve(stats: balanced, baseRecipe: base, naturalCamera: true, strength: 1.0)
+        XCTAssertEqual(converged.geometry, base.geometry)
+        XCTAssertEqual(converged.portraitDepth, base.portraitDepth)
+        XCTAssertEqual(converged.filmGrain, base.filmGrain)
+        XCTAssertEqual(converged.tone.exposure, base.tone.exposure, accuracy: 0.001)
+
+        let darkWarm = SceneStats(category: .portrait, meanLuminance: 0.28, warmthBias: 0.2, darkToneRatio: 0.35)
+        let wbOnly = AIAutoDevelopSolver.solveWhiteBalance(stats: darkWarm, baseRecipe: base)
+        XCTAssertLessThan(wbOnly.wb.temp, base.wb.temp)
+        XCTAssertEqual(wbOnly.tone, base.tone)
+
+        let toneOnly = AIAutoDevelopSolver.solveBasicTone(stats: darkWarm, baseRecipe: base)
+        XCTAssertGreaterThan(toneOnly.tone.exposure, base.tone.exposure)
+        XCTAssertEqual(toneOnly.wb, base.wb)
+    }
+
+    func testStyleApplierComposesIncrementallyOntoBasePhase() {
+        var base = EditRecipe.identity
+        base.geometry.rotation90 = 180
+        base.portraitDepth = PortraitDepthSettings(isEnabled: true, aperture: 2.2)
+        base.masks = [LocalMask(kind: .subject, name: "Subject", exposure: 0.2)]
+        base.tone.exposure = 0.35
+        base.tone.contrast = 0.10
+        base.presence.vibrance = 0.12
+
+        let styled = StyleApplier.apply(style: CuratedLooks.vintageWarmFilm, to: base, intensity: 1.0, protectSkinTones: true)
+        XCTAssertEqual(styled.geometry, base.geometry)
+        XCTAssertEqual(styled.portraitDepth, base.portraitDepth)
+        XCTAssertEqual(styled.masks, base.masks)
+        XCTAssertEqual(styled.tone.exposure, 0.35, accuracy: 0.001)
+        XCTAssertGreaterThan(styled.tone.contrast, base.tone.contrast)
+        XCTAssertGreaterThan(styled.presence.vibrance, base.presence.vibrance)
+    }
+
+    func testSmartCropPreservesPriorOrientationAndPerspective() {
+        var prior = GeometrySettings()
+        prior.rotation90 = 90
+        prior.flipHorizontal = true
+        prior.verticalPerspective = 0.25
+        let anchors = CropAnchors(subjectBox: NormalizedBox(x: 0.2, y: 0.2, width: 0.6, height: 0.6), faceBoxes: [], horizonAngleDegrees: 2.0)
+        let solved = SmartCropSolver.solve(anchors: anchors, imageAspect: 1.5, targetAspect: 1.0, preserving: prior)
+        XCTAssertEqual(solved.rotation90, 90)
+        XCTAssertTrue(solved.flipHorizontal)
+        XCTAssertEqual(solved.verticalPerspective, 0.25, accuracy: 0.001)
+        XCTAssertEqual(solved.aspectRatioPreset, .ratio1x1)
+    }
+
+    func testApplyPresetPreservesGeometryMasksAndUntouchedTone() {
+        var base = EditRecipe.identity
+        base.geometry.cropRect = CropRect(x: 0.15, y: 0.15, width: 0.7, height: 0.7)
+        base.portraitDepth = PortraitDepthSettings(isEnabled: true, aperture: 1.8)
+        base.masks = [LocalMask(kind: .sky, name: "Sky", exposure: -0.3)]
+        base.tone.exposure = 0.6
+
+        var preset = EditRecipe.identity
+        preset.tone.contrast = 0.22
+        preset.filmGrain = FilmGrainPreset.portra400Fine.settings
+
+        let applied = RecipeSync.applyPreset(preset, onto: base)
+        XCTAssertEqual(applied.geometry, base.geometry)
+        XCTAssertEqual(applied.portraitDepth, base.portraitDepth)
+        XCTAssertEqual(applied.masks, base.masks)
+        XCTAssertEqual(applied.tone.exposure, 0.6, accuracy: 0.001)
+        XCTAssertEqual(applied.tone.contrast, 0.22, accuracy: 0.001)
+        XCTAssertEqual(applied.filmGrain, preset.filmGrain)
+    }
+
+    func testHistoryEntryActionMetadataRoundTripAndLegacyDecode() throws {
+        var r = EditRecipe.identity
+        r.tone.exposure = 0.4
+        var stack = EditHistoryStack(initial: .identity, label: "Original")
+        stack.push(r, label: "Exposure", detail: "+0.40", actionKind: .tone)
+        let doc = AssetEditDocument(recipe: r, history: stack)
+        let data = try RecipeCodec.encodeDocument(doc)
+        let decoded = try RecipeCodec.decodeDocument(data)
+        XCTAssertEqual(decoded.history.entries.first?.actionKind, .original)
+        XCTAssertEqual(decoded.history.entries.last?.actionKind, .tone)
+        XCTAssertEqual(decoded.history.entries.last?.detail, "+0.40")
+
+        let legacyEntryJSON = Data(#"{"label":"WB Temp","recipe":{"version":"2.0"}}"#.utf8)
+        let legacyEntry = try JSONDecoder().decode(HistoryEntry.self, from: legacyEntryJSON)
+        XCTAssertNil(legacyEntry.detail)
+        XCTAssertEqual(legacyEntry.actionKind, .adjustment)
+    }
 }

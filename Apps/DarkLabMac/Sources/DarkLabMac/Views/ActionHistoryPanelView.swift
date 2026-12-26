@@ -15,11 +15,22 @@ public struct ActionHistoryPanelView: View {
             HStack(spacing: 5) {
                 Label("History", systemImage: "clock.arrow.circlepath")
                     .font(.caption.bold())
+                Text("\(max(stack.entries.count - 1, 0))")
+                    .font(.system(size: 9, design: .monospaced).bold())
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Color.white.opacity(0.10), in: Capsule())
                 if vm.lastAutoSavedAt != nil {
                     Circle().fill(Color.green).frame(width: 6, height: 6)
-                        .help("Auto-saved per step")
+                        .help("All edit steps auto-saved locally in DarkLab")
                 }
                 Spacer()
+                if stack.cursor > 0 {
+                    Button("Original") { vm.jumpToHistory(index: 0) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .help("Revert to Original")
+                }
                 Button { vm.undo() } label: {
                     Image(systemName: "arrow.uturn.backward")
                 }
@@ -76,8 +87,15 @@ public struct ActionHistoryPanelView: View {
                     .font(.system(size: isCurrent ? 8 : 5))
                 Text(entry.label)
                     .font(.caption2.weight(isCurrent ? .bold : .regular))
+                    .italic(isFuture)
                     .lineLimit(1)
                 Spacer()
+                if let detail = entry.detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 Text("#\(idx)")
                     .font(.system(size: 9, design: .monospaced))
                     .foregroundStyle(.tertiary)

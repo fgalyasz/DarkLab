@@ -1,14 +1,51 @@
 import Foundation
 
+public enum EditActionKind: String, Codable, Equatable, Sendable {
+    case original
+    case adjustment
+    case whiteBalance
+    case tone
+    case presence
+    case toneCurve
+    case hsl
+    case colorGrading
+    case filmGrain
+    case mask
+    case detail
+    case vignette
+    case geometry
+    case portraitDepth
+    case preset
+    case aiAutoDevelop
+    case aiToneMatch
+    case aiStyleMatch
+    case aiSmartCrop
+    case paste
+    case snapshot
+    case reset
+    case printIntent
+}
+
 public struct HistoryEntry: Codable, Equatable, Sendable, Identifiable {
     public let id: UUID
     public let label: String
+    public let detail: String?
+    public let actionKind: EditActionKind
     public let recipe: EditRecipe
     public let timestamp: Date
 
-    public init(id: UUID = UUID(), label: String, recipe: EditRecipe, timestamp: Date = Date()) {
+    public init(
+        id: UUID = UUID(),
+        label: String,
+        detail: String? = nil,
+        actionKind: EditActionKind = .adjustment,
+        recipe: EditRecipe,
+        timestamp: Date = Date()
+    ) {
         self.id = id
         self.label = label
+        self.detail = detail
+        self.actionKind = actionKind
         self.recipe = recipe
         self.timestamp = timestamp
     }
@@ -17,6 +54,9 @@ public struct HistoryEntry: Codable, Equatable, Sendable, Identifiable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         label = try c.decode(String.self, forKey: .label)
+        detail = try c.decodeIfPresent(String.self, forKey: .detail)
+        let fallbackKind: EditActionKind = label == "Original" ? .original : .adjustment
+        actionKind = try c.decodeIfPresent(EditActionKind.self, forKey: .actionKind) ?? fallbackKind
         recipe = try c.decode(EditRecipe.self, forKey: .recipe)
         timestamp = try c.decodeIfPresent(Date.self, forKey: .timestamp) ?? Date()
     }
@@ -27,12 +67,14 @@ public struct EditHistoryStack: Codable, Equatable, Sendable {
     public private(set) var cursor: Int
 
     public init(initial: EditRecipe = .identity, label: String = "Original") {
-        self.entries = [HistoryEntry(label: label, recipe: initial)]
+        self.entries = [HistoryEntry(label: label, actionKind: .original, recipe: initial)]
         self.cursor = 0
     }
 
     public init(entries: [HistoryEntry], cursor: Int) {
-        let safeEntries = entries.isEmpty ? [HistoryEntry(label: "Original", recipe: .identity)] : entries
+        let safeEntries = entries.isEmpty
+            ? [HistoryEntry(label: "Original", actionKind: .original, recipe: .identity)]
+            : entries
         self.entries = safeEntries
         self.cursor = min(max(cursor, 0), safeEntries.count - 1)
     }
@@ -48,12 +90,17 @@ public struct EditHistoryStack: Codable, Equatable, Sendable {
     public var canUndo: Bool { cursor > 0 }
     public var canRedo: Bool { cursor < entries.count - 1 }
 
-    public mutating func push(_ recipe: EditRecipe, label: String) {
+    public mutating func push(
+        _ recipe: EditRecipe,
+        label: String,
+        detail: String? = nil,
+        actionKind: EditActionKind = .adjustment
+    ) {
         guard recipe != current else { return }
         if cursor < entries.count - 1 {
             entries.removeSubrange((cursor + 1)..<entries.count)
         }
-        entries.append(HistoryEntry(label: label, recipe: recipe))
+        entries.append(HistoryEntry(label: label, detail: detail, actionKind: actionKind, recipe: recipe))
         cursor = entries.count - 1
     }
 

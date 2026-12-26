@@ -167,17 +167,23 @@ public struct ToneMatchSheet: View {
     private func applyMatch() async {
         let targets = candidateAssets
         guard let hero = vm.assets.first(where: { $0.id == heroId }),
-              let heroCG = await vm.loadCGImage(for: hero) else { return }
+              let heroCG = await vm.loadCurrentRenderedCGImage(for: hero) else { return }
         let refStats = SemanticTargetSampler.sample(cgImage: heroCG, anchor: anchor)
         var mixedCount = 0
         var matchedCount = 0
         for asset in targets where asset.id != hero.id {
-            if let cg = await vm.loadCGImage(for: asset) {
+            if let cg = await vm.loadCurrentRenderedCGImage(for: asset) {
                 let tgt = SemanticTargetSampler.sample(cgImage: cg, anchor: anchor)
                 let base = vm.recipesByAssetId[asset.id] ?? .identity
                 let outcome = ToneMatchSolver.solve(reference: refStats, target: tgt, baseRecipe: base, anchor: anchor, strength: strength)
                 if outcome.warning == .mixedLighting { mixedCount += 1 }
-                vm.recordBatchEdit(for: asset.id, recipe: outcome.recipe, label: "Tone Match (\(anchor.rawValue))")
+                vm.recordBatchEdit(
+                    for: asset.id,
+                    recipe: outcome.recipe,
+                    label: "Tone Match",
+                    detail: anchor.rawValue,
+                    actionKind: .aiToneMatch
+                )
                 matchedCount += 1
             }
         }
@@ -222,7 +228,7 @@ public struct StyleMatchSheet: View {
     }
 
     private func extractFromActive() async {
-        guard let asset = vm.activeAsset, let cg = await vm.loadCGImage(for: asset) else { return }
+        guard let asset = vm.activeAsset, let cg = await vm.loadCurrentRenderedCGImage(for: asset) else { return }
         selectedStyle = ReferenceStyleExtractor.extract(from: cg, name: "From \(asset.filename)")
     }
 
@@ -231,7 +237,7 @@ public struct StyleMatchSheet: View {
         for asset in targets {
             let base = vm.recipesByAssetId[asset.id] ?? .identity
             var stats: OKLabStats? = nil
-            if let cg = await vm.loadCGImage(for: asset) {
+            if let cg = await vm.loadCurrentRenderedCGImage(for: asset) {
                 stats = SemanticTargetSampler.sample(cgImage: cg, anchor: .globalTone)
             }
             let updated = StyleApplier.apply(
@@ -241,7 +247,13 @@ public struct StyleMatchSheet: View {
                 intensity: intensity,
                 protectSkinTones: protectSkin
             )
-            vm.recordBatchEdit(for: asset.id, recipe: updated, label: "Style: \(selectedStyle.name)")
+            vm.recordBatchEdit(
+                for: asset.id,
+                recipe: updated,
+                label: "Style: \(selectedStyle.name)",
+                detail: "\(Int(intensity * 100))%",
+                actionKind: .aiStyleMatch
+            )
         }
         vm.reRenderActive()
         vm.statusBanner = "Applied '\(selectedStyle.name)' to \(targets.count) photo(s)"
@@ -288,12 +300,25 @@ public struct BatchCropSheet: View {
         let ratio = numericRatio(for: preset)
         let targets = vm.targetAssetsForAI
         for asset in targets {
-            if let cg = await vm.loadCGImage(for: asset) {
+            if let cg = await vm.loadCurrentRenderedCGImage(for: asset, includeCrop: false) {
                 let anchors = CropAnchorDetector.detect(in: cg)
                 let imgAspect = Double(cg.width) / Double(max(cg.height, 1))
                 var recipe = vm.recipesByAssetId[asset.id] ?? .identity
-                recipe.geometry = SmartCropSolver.solve(anchors: anchors, imageAspect: imgAspect, targetAspect: ratio, rule: rule, levelHorizon: levelHorizon)
-                vm.recordBatchEdit(for: asset.id, recipe: recipe, label: "Smart Crop \(preset.rawValue)")
+                recipe.geometry = SmartCropSolver.solve(
+                    anchors: anchors,
+                    imageAspect: imgAspect,
+                    targetAspect: ratio,
+                    rule: rule,
+                    levelHorizon: levelHorizon,
+                    preserving: recipe.geometry
+                )
+                vm.recordBatchEdit(
+                    for: asset.id,
+                    recipe: recipe,
+                    label: "Smart Crop",
+                    detail: preset.rawValue,
+                    actionKind: .aiSmartCrop
+                )
             }
         }
         vm.reRenderActive()

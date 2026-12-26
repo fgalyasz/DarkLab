@@ -6,20 +6,23 @@ public enum SmartCropSolver {
         imageAspect: Double,
         targetAspect: Double,
         rule: CompositionRule = .highlightSubject,
-        levelHorizon: Bool = true
+        levelHorizon: Bool = true,
+        preserving baseGeometry: GeometrySettings = GeometrySettings()
     ) -> GeometrySettings {
-        let angle = levelHorizon ? clamp(anchors.horizonAngleDegrees, -15, 15) : 0
+        let angle = levelHorizon
+            ? clamp(baseGeometry.straightenAngle + anchors.horizonAngleDegrees, -15, 15)
+            : baseGeometry.straightenAngle
         let safeBounds = inscribedBounds(angleDegrees: angle)
         let normTarget = targetAspect / max(imageAspect, 0.01)
         let facesUnion = unionBox(anchors.faceBoxes)
         let focus = facesUnion ?? anchors.subjectBox ?? NormalizedBox(x: 0.25, y: 0.25, width: 0.5, height: 0.5)
         let (w, h) = fittedDimensions(bounds: safeBounds, normalizedAspect: normTarget, required: facesUnion)
         let origin = placedOrigin(bounds: safeBounds, size: (w, h), focus: focus, faces: facesUnion, rule: rule)
-        return GeometrySettings(
-            cropRect: CropRect(x: origin.0, y: origin.1, width: w, height: h),
-            straightenAngle: angle,
-            aspectRatioPreset: presetFor(targetAspect)
-        )
+        var out = baseGeometry
+        out.cropRect = CropRect(x: origin.0, y: origin.1, width: w, height: h)
+        out.straightenAngle = angle
+        out.aspectRatioPreset = presetFor(targetAspect)
+        return out
     }
 
     public static func inscribedBounds(angleDegrees: Double) -> NormalizedBox {

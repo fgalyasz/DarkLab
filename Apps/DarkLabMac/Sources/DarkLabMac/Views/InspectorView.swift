@@ -87,9 +87,9 @@ public struct InspectorView: View {
                 Button("Reset") { vm.resetGeometry() }
                     .controlSize(.small)
             }
-            sliderRow("Straighten", value: binding(\.geometry.straightenAngle, label: "Straighten"), range: -45...45, defaultVal: 0, format: "%.1f°")
-            sliderRow("Vertical Persp", value: binding(\.geometry.verticalPerspective, label: "Vertical Persp"), range: -1...1, defaultVal: 0)
-            sliderRow("Horizontal Persp", value: binding(\.geometry.horizontalPerspective, label: "Horizontal Persp"), range: -1...1, defaultVal: 0)
+            sliderRow("Straighten", value: binding(\.geometry.straightenAngle), range: -45...45, defaultVal: 0, format: "%.1f°", actionKind: .geometry)
+            sliderRow("Vertical Persp", value: binding(\.geometry.verticalPerspective), range: -1...1, defaultVal: 0, actionKind: .geometry)
+            sliderRow("Horizontal Persp", value: binding(\.geometry.horizontalPerspective), range: -1...1, defaultVal: 0, actionKind: .geometry)
             HStack(spacing: 6) {
                 Button { vm.rotate90(clockwise: false) } label: { Image(systemName: "rotate.left") }
                 Button { vm.rotate90(clockwise: true) } label: { Image(systemName: "rotate.right") }
@@ -120,7 +120,7 @@ public struct InspectorView: View {
                     .foregroundStyle(.secondary)
             }
             if vm.activeRecipe.portraitDepth.isEnabled {
-                sliderRow("Aperture (f-stop)", value: binding(\.portraitDepth.aperture, label: "Portrait Aperture"), range: 1.4...16.0, defaultVal: 2.8, format: "f/%.1f")
+                sliderRow("Aperture (f-stop)", value: binding(\.portraitDepth.aperture), range: 1.4...16.0, defaultVal: 2.8, format: "f/%.1f", actionKind: .portraitDepth, commitLabel: "Portrait Aperture")
                 HStack(spacing: 6) {
                     Toggle(isOn: $vm.isPickingPortraitFocus) {
                         Label("Set Focus", systemImage: "scope")
@@ -145,7 +145,7 @@ public struct InspectorView: View {
     }
 
     private var whiteBalanceCard: some View {
-        card("White Balance", mlAction: { Task { await vm.runAIAutoDevelopOnSelection() } }) {
+        card("White Balance", mlAction: { Task { await vm.runAIWhiteBalanceOnSelection() } }) {
             HStack {
                 Toggle(isOn: $vm.isEyedropperActive) {
                     Label("WB Eyedropper", systemImage: "eyedropper")
@@ -154,29 +154,29 @@ public struct InspectorView: View {
                 .controlSize(.small)
                 Spacer()
             }
-            sliderRow("Temp", value: binding(\.wb.temp, label: "WB Temp"), range: 3000...8500, defaultVal: 5500, format: "%.0f K")
-            sliderRow("Tint", value: binding(\.wb.tint, label: "WB Tint"), range: -60...60, defaultVal: 0, format: "%.0f")
+            sliderRow("Temp", value: binding(\.wb.temp), range: 3000...8500, defaultVal: 5500, format: "%.0f K", actionKind: .whiteBalance, commitLabel: "WB Temp")
+            sliderRow("Tint", value: binding(\.wb.tint), range: -60...60, defaultVal: 0, format: "%.0f", actionKind: .whiteBalance, commitLabel: "WB Tint")
         }
     }
 
     private var basicToneCard: some View {
-        card("Basic Tone", mlAction: { Task { await vm.runAIAutoDevelopOnSelection() } }) {
-            sliderRow("Exposure", value: binding(\.tone.exposure, label: "Exposure"), range: -2.5...2.5, defaultVal: 0)
-            sliderRow("Contrast", value: binding(\.tone.contrast, label: "Contrast"), range: -1...1, defaultVal: 0)
-            sliderRow("Highlights", value: binding(\.tone.highlights, label: "Highlights"), range: -1...1, defaultVal: 0)
-            sliderRow("Shadows", value: binding(\.tone.shadows, label: "Shadows"), range: -1...1, defaultVal: 0)
-            sliderRow("Whites", value: binding(\.tone.whites, label: "Whites"), range: -1...1, defaultVal: 0)
-            sliderRow("Blacks", value: binding(\.tone.blacks, label: "Blacks"), range: -1...1, defaultVal: 0)
+        card("Basic Tone", mlAction: { Task { await vm.runAIBasicToneOnSelection() } }) {
+            sliderRow("Exposure", value: binding(\.tone.exposure), range: -2.5...2.5, defaultVal: 0, actionKind: .tone)
+            sliderRow("Contrast", value: binding(\.tone.contrast), range: -1...1, defaultVal: 0, actionKind: .tone)
+            sliderRow("Highlights", value: binding(\.tone.highlights), range: -1...1, defaultVal: 0, actionKind: .tone)
+            sliderRow("Shadows", value: binding(\.tone.shadows), range: -1...1, defaultVal: 0, actionKind: .tone)
+            sliderRow("Whites", value: binding(\.tone.whites), range: -1...1, defaultVal: 0, actionKind: .tone)
+            sliderRow("Blacks", value: binding(\.tone.blacks), range: -1...1, defaultVal: 0, actionKind: .tone)
         }
     }
 
     private var presenceCard: some View {
         card("Presence") {
-            sliderRow("Texture", value: binding(\.presence.texture, label: "Texture"), range: -1...1, defaultVal: 0)
-            sliderRow("Clarity", value: binding(\.presence.clarity, label: "Clarity"), range: -1...1, defaultVal: 0)
-            sliderRow("Dehaze", value: binding(\.presence.dehaze, label: "Dehaze"), range: -1...1, defaultVal: 0)
-            sliderRow("Vibrance", value: binding(\.presence.vibrance, label: "Vibrance"), range: -1...1, defaultVal: 0)
-            sliderRow("Saturation", value: binding(\.presence.saturation, label: "Saturation"), range: -1...1, defaultVal: 0)
+            sliderRow("Texture", value: binding(\.presence.texture), range: -1...1, defaultVal: 0, actionKind: .presence)
+            sliderRow("Clarity", value: binding(\.presence.clarity), range: -1...1, defaultVal: 0, actionKind: .presence)
+            sliderRow("Dehaze", value: binding(\.presence.dehaze), range: -1...1, defaultVal: 0, actionKind: .presence)
+            sliderRow("Vibrance", value: binding(\.presence.vibrance), range: -1...1, defaultVal: 0, actionKind: .presence)
+            sliderRow("Saturation", value: binding(\.presence.saturation), range: -1...1, defaultVal: 0, actionKind: .presence)
         }
     }
 
@@ -224,9 +224,9 @@ public struct InspectorView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
             }
-            sliderRow("Hue", value: hslBinding(\.hue), range: -1...1, defaultVal: 0)
-            sliderRow("Saturation", value: hslBinding(\.saturation), range: -1...1, defaultVal: 0)
-            sliderRow("Luminance", value: hslBinding(\.luminance), range: -1...1, defaultVal: 0)
+            sliderRow("Hue", value: hslBinding(\.hue), range: -1...1, defaultVal: 0, actionKind: .hsl, commitLabel: "HSL \(selectedHSLBand.label) Hue")
+            sliderRow("Saturation", value: hslBinding(\.saturation), range: -1...1, defaultVal: 0, actionKind: .hsl, commitLabel: "HSL \(selectedHSLBand.label) Sat")
+            sliderRow("Luminance", value: hslBinding(\.luminance), range: -1...1, defaultVal: 0, actionKind: .hsl, commitLabel: "HSL \(selectedHSLBand.label) Lum")
         }
     }
 
@@ -249,13 +249,13 @@ public struct InspectorView: View {
                     .controlSize(.mini)
                 }
             }
-            sliderRow("Amount", value: binding(\.filmGrain.amount, label: "Grain Amount"), range: 0...1, defaultVal: 0)
-            sliderRow("Size", value: binding(\.filmGrain.size, label: "Grain Size"), range: 0...1, defaultVal: 0.35)
-            sliderRow("Roughness", value: binding(\.filmGrain.roughness, label: "Grain Roughness"), range: 0...1, defaultVal: 0.45)
-            sliderRow("Chromaticity", value: binding(\.filmGrain.chromaticity, label: "Grain Chroma"), range: 0...1, defaultVal: 0.15)
-            sliderRow("Shadow Weight", value: binding(\.filmGrain.shadowWeight, label: "Grain Shadows"), range: 0...1, defaultVal: 0.65)
-            sliderRow("Midtone Weight", value: binding(\.filmGrain.midtoneWeight, label: "Grain Midtones"), range: 0...1, defaultVal: 1.0)
-            sliderRow("Highlight Weight", value: binding(\.filmGrain.highlightWeight, label: "Grain Highlights"), range: 0...1, defaultVal: 0.25)
+            sliderRow("Amount", value: binding(\.filmGrain.amount), range: 0...1, defaultVal: 0, actionKind: .filmGrain, commitLabel: "Grain Amount")
+            sliderRow("Size", value: binding(\.filmGrain.size), range: 0...1, defaultVal: 0.35, actionKind: .filmGrain, commitLabel: "Grain Size")
+            sliderRow("Roughness", value: binding(\.filmGrain.roughness), range: 0...1, defaultVal: 0.45, actionKind: .filmGrain, commitLabel: "Grain Roughness")
+            sliderRow("Chromaticity", value: binding(\.filmGrain.chromaticity), range: 0...1, defaultVal: 0.15, actionKind: .filmGrain, commitLabel: "Grain Chroma")
+            sliderRow("Shadow Weight", value: binding(\.filmGrain.shadowWeight), range: 0...1, defaultVal: 0.65, actionKind: .filmGrain, commitLabel: "Grain Shadows")
+            sliderRow("Midtone Weight", value: binding(\.filmGrain.midtoneWeight), range: 0...1, defaultVal: 1.0, actionKind: .filmGrain, commitLabel: "Grain Midtones")
+            sliderRow("Highlight Weight", value: binding(\.filmGrain.highlightWeight), range: 0...1, defaultVal: 0.25, actionKind: .filmGrain, commitLabel: "Grain Highlights")
         }
     }
 
@@ -331,46 +331,48 @@ public struct InspectorView: View {
                 sliderRow("Brush Size", value: $vm.brushRadius, range: 0.02...0.20, defaultVal: 0.06)
             }
         } else if m.kind == .radialGradient {
-            sliderRow("Feather", value: maskBinding(m.id, \.feather, "Mask Feather"), range: 0.05...0.95, defaultVal: 0.5)
+            sliderRow("Feather", value: maskBinding(m.id, \.feather), range: 0.05...0.95, defaultVal: 0.5, actionKind: .mask, commitLabel: "Mask Feather")
         }
-        sliderRow("Opacity", value: maskBinding(m.id, \.opacity, "Mask Opacity"), range: 0...1, defaultVal: 1.0)
-        sliderRow("Exposure", value: maskBinding(m.id, \.exposure, "Mask Exposure"), range: -2...2, defaultVal: 0)
-        sliderRow("Contrast", value: maskBinding(m.id, \.contrast, "Mask Contrast"), range: -1...1, defaultVal: 0)
-        sliderRow("Highlights", value: maskBinding(m.id, \.highlights, "Mask Highlights"), range: -1...1, defaultVal: 0)
-        sliderRow("Shadows", value: maskBinding(m.id, \.shadows, "Mask Shadows"), range: -1...1, defaultVal: 0)
-        sliderRow("Temp", value: maskBinding(m.id, \.temp, "Mask Temp"), range: -2000...2000, defaultVal: 0, format: "%.0f")
-        sliderRow("Tint", value: maskBinding(m.id, \.tint, "Mask Tint"), range: -50...50, defaultVal: 0, format: "%.0f")
-        sliderRow("Saturation", value: maskBinding(m.id, \.saturation, "Mask Saturation"), range: -1...1, defaultVal: 0)
-        sliderRow("Clarity", value: maskBinding(m.id, \.clarity, "Mask Clarity"), range: 0...1, defaultVal: 0)
-        sliderRow("Dehaze", value: maskBinding(m.id, \.dehaze, "Mask Dehaze"), range: -1...1, defaultVal: 0)
+        sliderRow("Opacity", value: maskBinding(m.id, \.opacity), range: 0...1, defaultVal: 1.0, actionKind: .mask, commitLabel: "Mask Opacity")
+        sliderRow("Exposure", value: maskBinding(m.id, \.exposure), range: -2...2, defaultVal: 0, actionKind: .mask, commitLabel: "Mask Exposure")
+        sliderRow("Contrast", value: maskBinding(m.id, \.contrast), range: -1...1, defaultVal: 0, actionKind: .mask, commitLabel: "Mask Contrast")
+        sliderRow("Highlights", value: maskBinding(m.id, \.highlights), range: -1...1, defaultVal: 0, actionKind: .mask, commitLabel: "Mask Highlights")
+        sliderRow("Shadows", value: maskBinding(m.id, \.shadows), range: -1...1, defaultVal: 0, actionKind: .mask, commitLabel: "Mask Shadows")
+        sliderRow("Temp", value: maskBinding(m.id, \.temp), range: -2000...2000, defaultVal: 0, format: "%.0f", actionKind: .mask, commitLabel: "Mask Temp")
+        sliderRow("Tint", value: maskBinding(m.id, \.tint), range: -50...50, defaultVal: 0, format: "%.0f", actionKind: .mask, commitLabel: "Mask Tint")
+        sliderRow("Saturation", value: maskBinding(m.id, \.saturation), range: -1...1, defaultVal: 0, actionKind: .mask, commitLabel: "Mask Saturation")
+        sliderRow("Clarity", value: maskBinding(m.id, \.clarity), range: 0...1, defaultVal: 0, actionKind: .mask, commitLabel: "Mask Clarity")
+        sliderRow("Dehaze", value: maskBinding(m.id, \.dehaze), range: -1...1, defaultVal: 0, actionKind: .mask, commitLabel: "Mask Dehaze")
     }
 
     private func maskBinding(
         _ id: UUID,
-        _ keyPath: WritableKeyPath<LocalMask, Double>,
-        _ label: String
+        _ keyPath: WritableKeyPath<LocalMask, Double>
     ) -> Binding<Double> {
         Binding(
             get: { vm.activeRecipe.masks.first(where: { $0.id == id })?[keyPath: keyPath] ?? 0 },
             set: { val in
-                vm.updateMask(id: id, label: label) { $0[keyPath: keyPath] = val }
+                var r = vm.activeRecipe
+                guard let idx = r.masks.firstIndex(where: { $0.id == id }) else { return }
+                r.masks[idx][keyPath: keyPath] = val
+                vm.previewRecipe(r)
             }
         )
     }
 
     private var detailCard: some View {
         card("Detail & De-Smartphone") {
-            sliderRow("Sharpening", value: binding(\.detail.sharpening, label: "Sharpening"), range: 0...1, defaultVal: 0)
-            sliderRow("Luminance NR", value: binding(\.detail.luminanceNR, label: "Luminance NR"), range: 0...1, defaultVal: 0)
-            sliderRow("Color NR", value: binding(\.detail.colorNR, label: "Color NR"), range: 0...1, defaultVal: 0)
-            sliderRow("Halo Cleanup", value: binding(\.detail.deSmartphoneHalo, label: "Halo Cleanup"), range: 0...1, defaultVal: 0)
+            sliderRow("Sharpening", value: binding(\.detail.sharpening), range: 0...1, defaultVal: 0, actionKind: .detail)
+            sliderRow("Luminance NR", value: binding(\.detail.luminanceNR), range: 0...1, defaultVal: 0, actionKind: .detail)
+            sliderRow("Color NR", value: binding(\.detail.colorNR), range: 0...1, defaultVal: 0, actionKind: .detail)
+            sliderRow("Halo Cleanup", value: binding(\.detail.deSmartphoneHalo), range: 0...1, defaultVal: 0, actionKind: .detail)
         }
     }
 
     private var vignetteCard: some View {
         card("Vignette") {
-            sliderRow("Amount", value: binding(\.vignette.amount, label: "Vignette"), range: -1...1, defaultVal: 0)
-            sliderRow("Feather", value: binding(\.vignette.feather, label: "Vignette Feather"), range: 0...1, defaultVal: 0.5)
+            sliderRow("Amount", value: binding(\.vignette.amount), range: -1...1, defaultVal: 0, actionKind: .vignette, commitLabel: "Vignette")
+            sliderRow("Feather", value: binding(\.vignette.feather), range: 0...1, defaultVal: 0.5, actionKind: .vignette, commitLabel: "Vignette Feather")
         }
     }
 
@@ -408,10 +410,21 @@ public struct InspectorView: View {
             }
             .controlSize(.mini)
             if vm.activePresetId != nil {
-                sliderRow("Amount", value: Binding(
-                    get: { vm.presetAmount },
-                    set: { vm.updatePresetAmount($0) }
-                ), range: 0...1, defaultVal: 1.0, format: "%.2f")
+                VStack(spacing: 2) {
+                    HStack {
+                        Text("Amount").font(.caption2).foregroundStyle(.secondary)
+                        Spacer()
+                        Text(String(format: "%.2f", vm.presetAmount)).font(.caption2.monospaced())
+                    }
+                    Slider(
+                        value: Binding(get: { vm.presetAmount }, set: { vm.updatePresetAmount($0) }),
+                        in: 0...1,
+                        onEditingChanged: { editing in
+                            if !editing { vm.commitPresetAmount() }
+                        }
+                    )
+                    .controlSize(.mini)
+                }
             }
         }
     }
@@ -437,6 +450,8 @@ public struct InspectorView: View {
                 }
                 .disabled(!vm.canRedo)
                 Button("Reset") { vm.resetActiveRecipe() }
+                Toggle("Panel", isOn: $vm.showHistoryPanel)
+                    .toggleStyle(.button)
             }
             .controlSize(.mini)
             Divider()
@@ -468,28 +483,6 @@ public struct InspectorView: View {
                 }
                 .controlSize(.mini)
             }
-            if let stack = vm.activeAssetId.flatMap({ vm.historyByAssetId[$0] }) {
-                Divider()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(stack.entries.enumerated().reversed()), id: \.element.id) { idx, entry in
-                            Button {
-                                vm.jumpToHistory(index: idx)
-                            } label: {
-                                HStack {
-                                    Image(systemName: idx == stack.cursor ? "arrowtriangle.right.fill" : "circle")
-                                        .font(.system(size: 8))
-                                    Text(entry.label).font(.caption2)
-                                    Spacer()
-                                }
-                                .foregroundStyle(idx == stack.cursor ? Color.accentColor : .secondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .frame(maxHeight: 110)
-            }
         }
     }
 
@@ -520,31 +513,45 @@ public struct InspectorView: View {
         value: Binding<Double>,
         range: ClosedRange<Double>,
         defaultVal: Double,
-        format: String = "%.2f"
+        format: String = "%.2f",
+        actionKind: EditActionKind = .adjustment,
+        commitLabel: String? = nil
     ) -> some View {
-        VStack(spacing: 2) {
+        let label = commitLabel ?? title
+        return VStack(spacing: 2) {
             HStack {
                 Text(title)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .help("Double-click to reset")
-                    .onTapGesture(count: 2) { value.wrappedValue = defaultVal }
+                    .onTapGesture(count: 2) {
+                        value.wrappedValue = defaultVal
+                        vm.commitRecipeAction(label: "Reset \(label)", detail: String(format: format, defaultVal), actionKind: actionKind)
+                    }
                 Spacer()
                 Text(String(format: format, value.wrappedValue))
                     .font(.caption2.monospaced())
             }
-            Slider(value: value, in: range)
-                .controlSize(.mini)
+            Slider(
+                value: value,
+                in: range,
+                onEditingChanged: { editing in
+                    if !editing {
+                        vm.commitRecipeAction(label: label, detail: String(format: format, value.wrappedValue), actionKind: actionKind)
+                    }
+                }
+            )
+            .controlSize(.mini)
         }
     }
 
-    private func binding(_ keyPath: WritableKeyPath<EditRecipe, Double>, label: String = "Adjustment") -> Binding<Double> {
+    private func binding(_ keyPath: WritableKeyPath<EditRecipe, Double>) -> Binding<Double> {
         Binding(
             get: { vm.activeRecipe[keyPath: keyPath] },
             set: { newVal in
                 var r = vm.activeRecipe
                 r[keyPath: keyPath] = newVal
-                vm.updateRecipe(r, label: label)
+                vm.previewRecipe(r)
             }
         )
     }
@@ -562,7 +569,7 @@ public struct InspectorView: View {
         }
     }
 
-    private func setHSLBand(_ band: HSLColorBand, _ value: HSLBand) {
+    private func setHSLBand(_ band: HSLColorBand, _ value: HSLBand, recordHistory: Bool = true) {
         var r = vm.activeRecipe
         switch band {
         case .red: r.hsl.red = value
@@ -574,7 +581,11 @@ public struct InspectorView: View {
         case .purple: r.hsl.purple = value
         case .magenta: r.hsl.magenta = value
         }
-        vm.updateRecipe(r, label: "HSL \(band.label)")
+        if recordHistory {
+            vm.updateRecipe(r, label: "Reset HSL \(band.label)", actionKind: .hsl, recordHistoryNow: true)
+        } else {
+            vm.previewRecipe(r)
+        }
     }
 
     private func hslBinding(_ keyPath: WritableKeyPath<HSLBand, Double>) -> Binding<Double> {
@@ -583,7 +594,7 @@ public struct InspectorView: View {
             set: { newVal in
                 var band = hslBandValue(selectedHSLBand)
                 band[keyPath: keyPath] = newVal
-                setHSLBand(selectedHSLBand, band)
+                setHSLBand(selectedHSLBand, band, recordHistory: false)
             }
         )
     }
