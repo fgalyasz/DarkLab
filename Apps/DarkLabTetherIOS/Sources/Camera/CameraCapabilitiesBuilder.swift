@@ -3,9 +3,9 @@ import DarkLabTether
 import UIKit
 
 public enum CameraCapabilitiesBuilder {
-    public static func build() -> CameraCapabilities {
+    public static func build(attachedPhotoOutput: AVCapturePhotoOutput? = nil) -> CameraCapabilities {
         let lenses = discoverLenses()
-        let supportsProRAW = AVCapturePhotoOutput().isAppleProRAWSupported
+        let supportsProRAW = attachedPhotoOutput?.isAppleProRAWSupported ?? false
         var formats: [CaptureFormat] = [.heif, .jpeg]
         if supportsProRAW {
             formats.insert(.proRAW, at: 0)

@@ -139,6 +139,16 @@ public final class TetherCompanionModel {
                 self?.activeChannel.send(TetherPacket(kind: .liveFrameJPEG, payload: jpeg))
             }
         }
+        camera.onCapabilitiesUpdated = { [weak self] updated in
+            Task { @MainActor in
+                guard let self else { return }
+                self.capabilities = updated
+                self.settings = CameraSettingsValidator.validated(self.settings, against: updated)
+                if self.isConnected {
+                    self.activeChannel.sendControl(.capabilities(updated))
+                }
+            }
+        }
         camera.onLiveExposureSample = { [weak self] shutter, iso, aperture, offset, lensPos in
             Task { @MainActor in
                 guard let self else { return }
