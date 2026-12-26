@@ -222,4 +222,38 @@ final class DarkLabMacTests: XCTestCase {
         h2.layoutSubtreeIfNeeded()
         XCTAssertEqual(h2.fittingSize, sizeWithoutToast)
     }
+
+    func testZoomPanEyedropperAndGeometryActions() async {
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        await vm.bootstrap()
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+
+        vm.zoom100()
+        XCTAssertFalse(vm.isFitToWindow)
+        XCTAssertEqual(vm.zoomScale, 1.0, accuracy: 0.01)
+        vm.setZoom(2.5)
+        XCTAssertEqual(vm.zoomScale, 2.5, accuracy: 0.01)
+        vm.zoomFit()
+        XCTAssertTrue(vm.isFitToWindow)
+
+        vm.rotate90(clockwise: true)
+        XCTAssertEqual(vm.activeRecipe.geometry.rotation90, 90)
+        vm.flipHorizontal()
+        XCTAssertTrue(vm.activeRecipe.geometry.flipHorizontal)
+        vm.resetGeometry()
+        XCTAssertEqual(vm.activeRecipe.geometry, GeometrySettings())
+
+        vm.isEyedropperActive = true
+        vm.applyEyedropper(at: CGPoint(x: 0.5, y: 0.5))
+        XCTAssertFalse(vm.isEyedropperActive)
+    }
+
+    @MainActor
+    func testDevelopInspectorFitsWithin310WidthWithoutClipping() async {
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        await vm.bootstrap()
+        let hosting = NSHostingView(rootView: InspectorView(vm: vm))
+        hosting.layoutSubtreeIfNeeded()
+        XCTAssertLessThanOrEqual(hosting.fittingSize.width, 310.5)
+    }
 }

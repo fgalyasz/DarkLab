@@ -41,11 +41,19 @@ public struct StudioRootView: View {
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 if vm.workspaceMode == .develop {
+                    Toggle(isOn: $vm.isCropMode) {
+                        Label("Crop", systemImage: "crop")
+                    }
+                    Toggle(isOn: $vm.showClipping) {
+                        Label("Clip", systemImage: "exclamationmark.triangle")
+                    }
                     Toggle(isOn: $vm.showBeforeAfter) {
                         Label("Compare", systemImage: "rectangle.split.2x1")
                     }
-                    Toggle(isOn: $vm.zoomActualSize) {
-                        Label("1:1", systemImage: "1.magnifyingglass")
+                    Button {
+                        if vm.isFitToWindow { vm.zoom100() } else { vm.zoomFit() }
+                    } label: {
+                        Label(vm.isFitToWindow ? "100%" : "Fit", systemImage: "1.magnifyingglass")
                     }
                 }
                 Button { Task { await vm.saveActive() } } label: {
@@ -77,16 +85,7 @@ public struct StudioRootView: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 ZStack(alignment: .topLeading) {
-                    MetalCanvasView(
-                        originalImage: vm.activePreviewCI ?? vm.activeOriginalCI,
-                        renderedImage: vm.renderedCI,
-                        renderRevision: vm.renderRevision,
-                        showBeforeAfter: vm.showBeforeAfter,
-                        splitPosition: vm.splitPosition,
-                        zoomActualSize: vm.zoomActualSize
-                    )
-                    HistogramOverlayView(histogram: vm.histogram)
-                        .padding(14)
+                    DevelopCanvasContainerView(vm: vm)
                     if vm.showBeforeAfter {
                         VStack {
                             Spacer()

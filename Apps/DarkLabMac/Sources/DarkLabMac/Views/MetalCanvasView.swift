@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage
+import DarkLabCore
 import DarkLabRender
 import Metal
 import MetalKit
@@ -56,7 +57,12 @@ public struct MetalCanvasView: NSViewRepresentable {
     public let renderRevision: Int
     public let showBeforeAfter: Bool
     public let splitPosition: Double
-    public let zoomActualSize: Bool
+    public let isFitToWindow: Bool
+    public let zoomScale: Double
+    public let panOffset: CGSize
+    public let showClipping: Bool
+    public let isHoldingBefore: Bool
+    public let maskOverlayImage: CIImage?
 
     public init(
         originalImage: CIImage?,
@@ -64,14 +70,44 @@ public struct MetalCanvasView: NSViewRepresentable {
         renderRevision: Int = 0,
         showBeforeAfter: Bool,
         splitPosition: Double,
-        zoomActualSize: Bool
+        isFitToWindow: Bool = true,
+        zoomScale: Double = 1.0,
+        panOffset: CGSize = .zero,
+        showClipping: Bool = false,
+        isHoldingBefore: Bool = false,
+        maskOverlayImage: CIImage? = nil
     ) {
         self.originalImage = originalImage
         self.renderedImage = renderedImage
         self.renderRevision = renderRevision
         self.showBeforeAfter = showBeforeAfter
         self.splitPosition = splitPosition
-        self.zoomActualSize = zoomActualSize
+        self.isFitToWindow = isFitToWindow
+        self.zoomScale = zoomScale
+        self.panOffset = panOffset
+        self.showClipping = showClipping
+        self.isHoldingBefore = isHoldingBefore
+        self.maskOverlayImage = maskOverlayImage
+    }
+
+    public static func displayedImageRect(
+        imageSize: CGSize,
+        viewSize: CGSize,
+        isFitToWindow: Bool,
+        zoomScale: Double,
+        panOffset: CGSize
+    ) -> CGRect {
+        guard imageSize.width > 0, imageSize.height > 0, viewSize.width > 0, viewSize.height > 0 else {
+            return .zero
+        }
+        let scale = isFitToWindow
+            ? min(viewSize.width / imageSize.width, viewSize.height / imageSize.height) * 0.94
+            : zoomScale
+        let w = imageSize.width * scale
+        let h = imageSize.height * scale
+        let x = (viewSize.width - w) * 0.5 + (isFitToWindow ? 0 : panOffset.width)
+        let y = (viewSize.height - h) * 0.5 + (isFitToWindow ? 0 : panOffset.height)
+        return CGRect(x: x, y: y, width: w, height: h)
     }
 
     public func makeCoordinator() -> Coordinator { Coordinator() }
@@ -91,20 +127,28 @@ public struct MetalCanvasView: NSViewRepresentable {
 
     public func updateNSView(_ nsView: MTKView, context: Context) {
         let c = context.coordinator
-        let changed = c.lastDrawnRevision != renderRevision
-            || c.lastBeforeAfter != showBeforeAfter
-            || abs(c.lastSplit - splitPosition) > 0.001
-            || c.lastZoom != zoomActualSize
+        let changed = c.needsRedraw(
+            revision: renderRevision,
+            beforeAfter: showBeforeAfter,
+            split: splitPosition,
+            fit: isFitToWindow,
+            zoom: zoomScale,
+            pan: panOffset,
+            clipping: showClipping,
+            holdingBefore: isHoldingBefore,
+            hasMaskOverlay: maskOverlayImage != nil
+        )
         guard changed else { return }
         c.originalImage = originalImage
         c.renderedImage = renderedImage
         c.showBeforeAfter = showBeforeAfter
         c.splitPosition = splitPosition
-        c.zoomActualSize = zoomActualSize
-        c.lastDrawnRevision = renderRevision
-        c.lastBeforeAfter = showBeforeAfter
-        c.lastSplit = splitPosition
-        c.lastZoom = zoomActualSize
+        c.isFitToWindow = isFitToWindow
+        c.zoomScale = zoomScale
+        c.panOffset = panOffset
+        c.showClipping = showClipping
+        c.isHoldingBefore = isHoldingBefore
+        c.maskOverlayImage = maskOverlayImage
         if nsView.drawableSize.width > 0, nsView.drawableSize.height > 0 {
             nsView.draw()
         }
@@ -115,17 +159,54 @@ public struct MetalCanvasView: NSViewRepresentable {
         var renderedImage: CIImage?
         var showBeforeAfter = false
         var splitPosition = 0.5
-        var zoomActualSize = false
-        var lastDrawnRevision = -1
-        var lastBeforeAfter = false
-        var lastSplit = -1.0
-        var lastZoom = false
+        var isFitToWindow = true
+        var zoomScale = 1.0
+        var panOffset: CGSize = .zero
+        var showClipping = false
+        var isHoldingBefore = false
+        var maskOverlayImage: CIImage?
+        private var lastRevision = -1
+        private var lastBeforeAfter = false
+        private var lastSplit = -1.0
+        private var lastFit = true
+        private var lastZoom = -1.0
+        private var lastPan: CGSize = .zero
+        private var lastClipping = false
+        private var lastHoldingBefore = false
+        private var lastHasMaskOverlay = false
         private let commandQueue = MetalKernelLibrary.shared.device?.makeCommandQueue()
 
+        func needsRedraw(
+            revision: Int,
+            beforeAfter: Bool,
+            split: Double,
+            fit: Bool,
+            zoom: Double,
+            pan: CGSize,
+            clipping: Bool,
+            holdingBefore: Bool,
+            hasMaskOverlay: Bool
+        ) -> Bool {
+            let changed = lastRevision != revision || lastBeforeAfter != beforeAfter
+                || abs(lastSplit - split) > 0.001 || lastFit != fit
+                || abs(lastZoom - zoom) > 0.001 || lastPan != pan
+                || lastClipping != clipping || lastHoldingBefore != holdingBefore
+                || lastHasMaskOverlay != hasMaskOverlay
+            guard changed else { return false }
+            lastRevision = revision
+            lastBeforeAfter = beforeAfter
+            lastSplit = split
+            lastFit = fit
+            lastZoom = zoom
+            lastPan = pan
+            lastClipping = clipping
+            lastHoldingBefore = holdingBefore
+            lastHasMaskOverlay = hasMaskOverlay
+            return true
+        }
+
         public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
-            if size.width > 0, size.height > 0 {
-                view.draw()
-            }
+            if size.width > 0, size.height > 0 { view.draw() }
         }
 
         public func draw(in view: MTKView) {
@@ -136,8 +217,9 @@ public struct MetalCanvasView: NSViewRepresentable {
             let bg = CIImage(color: CIColor(red: 0.086, green: 0.086, blue: 0.098, alpha: 1.0))
                 .cropped(to: CGRect(origin: .zero, size: dstSize))
             var finalImage = bg
-            if let after = renderedImage {
-                let composed = composeImage(before: originalImage, after: after, dstSize: dstSize)
+            if let baseAfter = isHoldingBefore ? originalImage : renderedImage {
+                let target = showClipping ? ClippingOverlayStage.apply(baseAfter) : baseAfter
+                let composed = composeImage(before: originalImage, after: target, dstSize: dstSize, viewBounds: view.bounds.size)
                 finalImage = composed.composited(over: bg)
             }
             let cs = CGColorSpace(name: CGColorSpace.displayP3)!
@@ -152,19 +234,27 @@ public struct MetalCanvasView: NSViewRepresentable {
             cb.commit()
         }
 
-        private func composeImage(before: CIImage?, after: CIImage, dstSize: CGSize) -> CIImage {
+        private func composeImage(before: CIImage?, after: CIImage, dstSize: CGSize, viewBounds: CGSize) -> CIImage {
             let ext = after.extent
             guard ext.width > 0, ext.height > 0 else { return after }
-            let scale = zoomActualSize ? 1.0 : min(dstSize.width / ext.width, dstSize.height / ext.height) * 0.94
+            let backingScale = viewBounds.width > 0 ? dstSize.width / viewBounds.width : 1.0
+            let scale = isFitToWindow
+                ? min(dstSize.width / ext.width, dstSize.height / ext.height) * 0.94
+                : zoomScale * backingScale
             let scaledW = ext.width * scale
             let scaledH = ext.height * scale
-            let tx = (dstSize.width - scaledW) * 0.5 - ext.minX * scale
-            let ty = (dstSize.height - scaledH) * 0.5 - ext.minY * scale
+            let panX = isFitToWindow ? 0 : panOffset.width * backingScale
+            let panY = isFitToWindow ? 0 : -panOffset.height * backingScale
+            let tx = (dstSize.width - scaledW) * 0.5 + panX - ext.minX * scale
+            let ty = (dstSize.height - scaledH) * 0.5 + panY - ext.minY * scale
             let xform = CGAffineTransform(translationX: tx, y: ty).scaledBy(x: scale, y: scale)
-            let fitAfter = after.transformed(by: xform)
-            guard showBeforeAfter, let before else { return fitAfter }
+            var fitAfter = after.transformed(by: xform)
+            if let overlay = maskOverlayImage {
+                fitAfter = overlay.transformed(by: xform).composited(over: fitAfter)
+            }
+            guard showBeforeAfter, !isHoldingBefore, let before else { return fitAfter }
             let fitBefore = before.transformed(by: xform)
-            let splitX = (dstSize.width - scaledW) * 0.5 + scaledW * splitPosition
+            let splitX = (dstSize.width - scaledW) * 0.5 + panX + scaledW * splitPosition
             let leftRect = CGRect(x: 0, y: 0, width: splitX, height: dstSize.height)
             let rightRect = CGRect(x: splitX, y: 0, width: dstSize.width - splitX, height: dstSize.height)
             return fitBefore.cropped(to: leftRect).composited(over: fitAfter.cropped(to: rightRect))

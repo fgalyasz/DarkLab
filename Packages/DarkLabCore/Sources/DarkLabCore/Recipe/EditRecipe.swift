@@ -310,15 +310,30 @@ public struct GeometrySettings: Codable, Equatable, Sendable {
     public var cropRect: CropRect
     public var straightenAngle: Double
     public var aspectRatioPreset: AspectRatioPreset
+    public var verticalPerspective: Double
+    public var horizontalPerspective: Double
+    public var flipHorizontal: Bool
+    public var flipVertical: Bool
+    public var rotation90: Int
 
     public init(
         cropRect: CropRect = .full,
         straightenAngle: Double = 0,
-        aspectRatioPreset: AspectRatioPreset = .original
+        aspectRatioPreset: AspectRatioPreset = .original,
+        verticalPerspective: Double = 0,
+        horizontalPerspective: Double = 0,
+        flipHorizontal: Bool = false,
+        flipVertical: Bool = false,
+        rotation90: Int = 0
     ) {
         self.cropRect = cropRect
         self.straightenAngle = straightenAngle
         self.aspectRatioPreset = aspectRatioPreset
+        self.verticalPerspective = verticalPerspective
+        self.horizontalPerspective = horizontalPerspective
+        self.flipHorizontal = flipHorizontal
+        self.flipVertical = flipVertical
+        self.rotation90 = ((rotation90 % 360) + 360) % 360
     }
 
     public init(from decoder: Decoder) throws {
@@ -326,6 +341,12 @@ public struct GeometrySettings: Codable, Equatable, Sendable {
         cropRect = try c.decodeIfPresent(CropRect.self, forKey: .cropRect) ?? .full
         straightenAngle = try c.decodeIfPresent(Double.self, forKey: .straightenAngle) ?? 0
         aspectRatioPreset = try c.decodeIfPresent(AspectRatioPreset.self, forKey: .aspectRatioPreset) ?? .original
+        verticalPerspective = try c.decodeIfPresent(Double.self, forKey: .verticalPerspective) ?? 0
+        horizontalPerspective = try c.decodeIfPresent(Double.self, forKey: .horizontalPerspective) ?? 0
+        flipHorizontal = try c.decodeIfPresent(Bool.self, forKey: .flipHorizontal) ?? false
+        flipVertical = try c.decodeIfPresent(Bool.self, forKey: .flipVertical) ?? false
+        let rawRot = try c.decodeIfPresent(Int.self, forKey: .rotation90) ?? 0
+        rotation90 = ((rawRot % 360) + 360) % 360
     }
 }
 

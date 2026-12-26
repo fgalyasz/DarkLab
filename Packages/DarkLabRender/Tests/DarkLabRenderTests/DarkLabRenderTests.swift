@@ -130,4 +130,41 @@ final class DarkLabRenderTests: XCTestCase {
         XCTAssertEqual(histHighlight.highlightClippedRatio, 0.0, accuracy: 0.001)
         XCTAssertGreaterThan(meanHighlight.0 - meanDark.0, 0.72)
     }
+
+    func testGeometryRotationPerspectiveAndInscribedStraighten() {
+        let input = sampleImage(width: 100, height: 60, r: 0.6, g: 0.5, b: 0.4)
+        var geo = GeometrySettings()
+        geo.rotation90 = 90
+        let rotated = GeometryStage.apply(input, geometry: geo)
+        XCTAssertEqual(Int(rotated.extent.width), 60)
+        XCTAssertEqual(Int(rotated.extent.height), 100)
+
+        var straight = GeometrySettings()
+        straight.straightenAngle = 10
+        let straightened = GeometryStage.apply(input, geometry: straight)
+        let corner = PixelColorSampler.sampleSRGB(from: straightened, normalizedPoint: CGPoint(x: 0.02, y: 0.02))
+        XCTAssertGreaterThan(corner?.0 ?? 0, 0.4)
+
+        var persp = GeometrySettings()
+        persp.verticalPerspective = 0.5
+        let warped = GeometryStage.apply(input, geometry: persp)
+        XCTAssertGreaterThan(warped.extent.width, 40)
+    }
+
+    func testClippingOverlayAndPixelColorSampler() {
+        let black = sampleImage(width: 24, height: 24, r: 0.0, g: 0.0, b: 0.0)
+        let clippedBlack = meanRGBA(ClippingOverlayStage.apply(black))
+        XCTAssertGreaterThan(clippedBlack.2, 0.8)
+        XCTAssertLessThan(clippedBlack.0, 0.2)
+
+        let white = sampleImage(width: 24, height: 24, r: 1.0, g: 1.0, b: 1.0)
+        let clippedWhite = meanRGBA(ClippingOverlayStage.apply(white))
+        XCTAssertGreaterThan(clippedWhite.0, 0.8)
+        XCTAssertLessThan(clippedWhite.2, 0.3)
+
+        let mid = sampleImage(width: 24, height: 24, r: 0.5, g: 0.4, b: 0.3)
+        let sampled = PixelColorSampler.sampleSRGB(from: mid, normalizedPoint: CGPoint(x: 0.5, y: 0.5))
+        XCTAssertNotNil(sampled)
+        XCTAssertGreaterThan(sampled?.0 ?? 0, 0.4)
+    }
 }

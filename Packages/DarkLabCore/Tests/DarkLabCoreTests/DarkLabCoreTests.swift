@@ -201,4 +201,50 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertEqual(tightA3.status, .recommend4x)
         XCTAssertEqual(tightA3.recommendedUpscale, .x4)
     }
+
+    func testWhiteBalanceSamplerAndBlackGuard() {
+        let base = WhiteBalanceSettings(temp: 5500, tint: 0)
+        let warmSample = WhiteBalanceSampler.solveTempTint(r: 0.85, g: 0.50, b: 0.35, current: base)
+        XCTAssertLessThan(warmSample.temp, base.temp)
+
+        let coolSample = WhiteBalanceSampler.solveTempTint(r: 0.35, g: 0.50, b: 0.85, current: base)
+        XCTAssertGreaterThan(coolSample.temp, base.temp)
+
+        let greenSample = WhiteBalanceSampler.solveTempTint(r: 0.40, g: 0.80, b: 0.40, current: base)
+        XCTAssertLessThan(greenSample.tint, 0)
+
+        let blackGuard = WhiteBalanceSampler.solveTempTint(r: 0.0, g: 0.01, b: 0.0, current: base)
+        XCTAssertEqual(blackGuard, base)
+    }
+
+    func testCanvasViewportMathZoomPanAndCropResize() {
+        XCTAssertEqual(CanvasViewportMath.clampZoom(0.05), 0.25)
+        XCTAssertEqual(CanvasViewportMath.clampZoom(8.0), 4.0)
+
+        let pan = CanvasViewportMath.clampPan(
+            offset: CGSize(width: 500, height: -500),
+            imageSize: CGSize(width: 1000, height: 800),
+            viewSize: CGSize(width: 600, height: 600),
+            scale: 1.0
+        )
+        XCTAssertEqual(pan.width, 200, accuracy: 0.01)
+        XCTAssertEqual(pan.height, -100, accuracy: 0.01)
+
+        let rect = CropRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6)
+        let moved = CanvasViewportMath.resizedCrop(rect, handle: .move, deltaX: 0.5, deltaY: -0.5, lockedAspect: nil, imageAspect: 1.5)
+        XCTAssertEqual(moved.x, 0.4, accuracy: 0.001)
+        XCTAssertEqual(moved.y, 0.0, accuracy: 0.001)
+
+        let locked = CanvasViewportMath.resizedCrop(rect, handle: .bottomRight, deltaX: -0.1, deltaY: 0.0, lockedAspect: 1.0, imageAspect: 1.5)
+        XCTAssertEqual((locked.width * 1.5) / locked.height, 1.0, accuracy: 0.02)
+    }
+
+    func testGeometrySettingsBackwardCompatibleDecode() throws {
+        let legacyJSON = #"{"cropRect":{"x":0.1,"y":0.1,"width":0.8,"height":0.8},"straightenAngle":2.5,"aspectRatioPreset":"4:5"}"#
+        let decoded = try JSONDecoder().decode(GeometrySettings.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.straightenAngle, 2.5)
+        XCTAssertEqual(decoded.rotation90, 0)
+        XCTAssertFalse(decoded.flipHorizontal)
+        XCTAssertEqual(decoded.verticalPerspective, 0)
+    }
 }
