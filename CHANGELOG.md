@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.4 - 2026-12-26
+
+- **Non-Shifting Floating Status Toast:**
+  - Replaced inline top status banners in `StudioRootView` and `TetherStudioView` with a floating, auto-dismissing (`3.5 s`) `FloatingStatusToast` overlay capsule so Photos, Develop, and Tether live-view canvases never shrink or jump vertically on actions.
+  - Added `testStatusToastDoesNotShiftTetherStudioLayoutHeight` layout stability test.
+
 ## 2.1.3 - 2026-12-26
 
 - **Direct QR TCP Pairing (`darklab-tether://`), Camera Scanner Pause & Bonjour Diagnostics:**

@@ -207,4 +207,19 @@ final class DarkLabMacTests: XCTestCase {
         XCTAssertLessThanOrEqual(proHosting.fittingSize.width, 328.5)
         vm.stopAll()
     }
+
+    @MainActor
+    func testStatusToastDoesNotShiftTetherStudioLayoutHeight() {
+        let studio = StudioViewModel(photoRepo: MockPhotoLibrary())
+        let tether = TetherViewModel()
+        tether.statusText = nil
+        let h1 = NSHostingView(rootView: TetherStudioView(studioVM: studio, tetherVM: tether).frame(width: 1120, height: 760))
+        h1.layoutSubtreeIfNeeded()
+        let sizeWithoutToast = h1.fittingSize
+
+        tether.statusText = "Saved IMG_1.HEIC"
+        let h2 = NSHostingView(rootView: TetherStudioView(studioVM: studio, tetherVM: tether).frame(width: 1120, height: 760))
+        h2.layoutSubtreeIfNeeded()
+        XCTAssertEqual(h2.fittingSize, sizeWithoutToast)
+    }
 }

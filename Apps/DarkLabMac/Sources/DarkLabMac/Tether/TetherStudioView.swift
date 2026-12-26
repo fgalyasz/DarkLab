@@ -14,18 +14,6 @@ public struct TetherStudioView: View {
     public var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                if let banner = tetherVM.statusText {
-                    HStack {
-                        Text(banner).font(.caption)
-                        Spacer()
-                        Button("Dismiss") { tetherVM.statusText = nil }
-                            .buttonStyle(.borderless)
-                            .font(.caption)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color(red: 0.83, green: 0.64, blue: 0.35).opacity(0.16))
-                }
                 TetherCanvasView(
                     previewCG: tetherVM.livePreviewCG,
                     settings: tetherVM.settings,
@@ -52,6 +40,11 @@ public struct TetherStudioView: View {
             }
             .frame(minWidth: 0, maxWidth: .infinity)
             .clipped()
+            .overlay(alignment: .top) {
+                FloatingStatusToast(text: tetherVM.statusText) {
+                    tetherVM.statusText = nil
+                }
+            }
             Divider()
             TetherInspectorView(tetherVM: tetherVM)
         }

@@ -16,22 +16,17 @@ public struct StudioRootView: View {
             SidebarView(vm: vm)
         } detail: {
             VStack(spacing: 0) {
-                if let banner = vm.statusBanner {
-                    HStack {
-                        Text(banner).font(.caption)
-                        Spacer()
-                        Button("Dismiss") { vm.statusBanner = nil }.buttonStyle(.borderless).font(.caption)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color(red: 0.83, green: 0.64, blue: 0.35).opacity(0.18))
-                }
                 if vm.workspaceMode == .library {
                     LibraryGridView(vm: vm)
                 } else if vm.workspaceMode == .tether {
                     TetherStudioView(studioVM: vm, tetherVM: tetherVM)
                 } else {
                     developStudioView
+                }
+            }
+            .overlay(alignment: .top) {
+                FloatingStatusToast(text: vm.workspaceMode == .tether ? nil : vm.statusBanner) {
+                    vm.statusBanner = nil
                 }
             }
         }
