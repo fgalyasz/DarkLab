@@ -377,6 +377,7 @@ public struct PrintExportSheet: View {
                 }
             }
             HStack {
+                Button("AI Models…") { vm.showModelPacksSheet = true }
                 Spacer()
                 Button("Cancel") { dismiss() }
                 Button("Save Upscaled") { Task { await saveUpscaledActive() } }

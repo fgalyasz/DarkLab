@@ -7,9 +7,11 @@ public enum RenderPipeline {
         _ input: CIImage,
         recipe: EditRecipe,
         resolvedMasks: [UUID: CIImage] = [:],
+        depthDisparity: CIImage? = nil,
         interactivePreview: Bool = false
     ) -> CIImage {
         var img = GeometryStage.apply(input, geometry: recipe.geometry)
+        img = PortraitDepthStage.apply(img, depthDisparity: depthDisparity, settings: recipe.portraitDepth)
         img = WhiteBalanceStage.apply(img, wb: recipe.wb)
         img = BasicToneStage.apply(img, tone: recipe.tone)
         img = PresenceStage.apply(img, presence: recipe.presence)

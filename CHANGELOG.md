@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0 - 2026-12-26
+
+- **Complete Develop Studio Pro:**
+  - **Interactive Canvas Crop, Straighten & Perspective:** Added on-canvas rule-of-thirds crop handles, aspect-ratio locking, auto-inscribed straighten scaling, 90° rotation, H/V flip, and vertical/horizontal perspective (`GeometryStage` + `CropOverlayView`).
+  - **Free Zoom & Pan, WB Eyedropper (`W`), Clipping Overlay (`J`) & Before/After (`\`):** Added 25%–400% zoom/pan gestures, double-click Fit ↔ 100%, floating zoom pill, neutral-gray WB eyedropper sampling, and blue/red shadow/highlight clipping overlay.
+  - **Interactive Spline Tone Curve, 4-Way Color Grading Wheels & Full 8-Band HSL:** Added Fritsch-Carlson monotone spline `RGB/R/G/B` curve editor, interactive circular HSV color wheels (`Shadows/Midtones/Highlights/Global`), and all 8 HSL color bands (`Red..Magenta`).
+  - **Expanded Local & Semantic Masks, Grain Weights & Detail Color NR:** Added `+ Background`, `+ Skin`, `+ Linear`, `+ Brush` painting, invert, red mask overlay (`O`), per-mask WB/Tone/Highlights/Shadows/Clarity/Dehaze, Film Grain shadow/midtone/highlight weights, and chroma `Color NR`.
+  - **User Presets (`0–100%` Amount), Selective Copy/Paste, History List & Named Snapshots, Batch Save Back:** Added `UserPresetStore`, live recipe blending, selective paste dialog, clickable history & snapshot chips, and `Save All` batch save HUD.
+  - **Portrait Depth in Develop, CoreML Model Pack Manager UI & Apple Photos Editing Extension:** Added post-capture `f/1.4–f/16` depth blur (`CIDepthBlurEffect`), `ModelPacksSheet`, and `DarkLabPhotosExtension` (`PHContentEditingController`).
+
 ## 2.1.4 - 2026-12-26
 
 - **Non-Shifting Floating Status Toast:**

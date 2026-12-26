@@ -42,6 +42,7 @@ public final class StudioViewModel {
 
     public var activeOriginalCI: CIImage?
     public var activePreviewCI: CIImage?
+    public var activeDepthDisparityCI: CIImage?
     public var renderedCI: CIImage?
     public var uncroppedRenderedCI: CIImage?
     public var renderRevision: Int = 0
@@ -78,6 +79,7 @@ public final class StudioViewModel {
     public var showPrintExportSheet = false
     public var showSelectivePasteSheet = false
     public var showBatchSaveSheet = false
+    public var showModelPacksSheet = false
 
     public var userPresets: [UserPreset] = []
     public var activePresetId: UUID?
@@ -225,31 +227,36 @@ public final class StudioViewModel {
         }
         if let url = asset.localURL {
             activeSession = nil
-            let (orig, prev, loadedRecipe) = await Task.detached(priority: .userInitiated) {
+            let (orig, prev, disp, loadedRecipe) = await Task.detached(priority: .userInitiated) {
                 let ci = CIImage(contentsOf: url, options: [.applyOrientationProperty: true])
                 let raster = Self.rasterizePreviewCG(from: ci)
+                let disparity = PortraitDepthExtractor.extractDisparity(from: url)
                 let sidecar = try? SidecarRecipeStore.load(for: url)
-                return (ci, raster, sidecar)
+                return (ci, raster, disparity, sidecar)
             }.value
             activeOriginalCI = orig
             activePreviewCI = prev.map { CIImage(cgImage: $0) } ?? orig
+            activeDepthDisparityCI = disp
             setInitialRecipe(loadedRecipe ?? recipesByAssetId[asset.id] ?? .identity, for: asset.id)
         } else {
             if let session = try? await AssetEditingLoader.loadEditingSession(for: asset.id) {
                 activeSession = session
                 let fullURL = session.fullSizeImageURL
-                let (orig, prev) = await Task.detached(priority: .userInitiated) {
+                let (orig, prev, disp) = await Task.detached(priority: .userInitiated) {
                     let ci = fullURL.flatMap { CIImage(contentsOf: $0, options: [.applyOrientationProperty: true]) }
                     let raster = Self.rasterizePreviewCG(from: ci)
-                    return (ci, raster)
+                    let disparity = fullURL.flatMap { PortraitDepthExtractor.extractDisparity(from: $0) }
+                    return (ci, raster, disparity)
                 }.value
                 activeOriginalCI = orig
                 activePreviewCI = prev.map { CIImage(cgImage: $0) } ?? orig
+                activeDepthDisparityCI = disp
                 setInitialRecipe(recipesByAssetId[asset.id] ?? session.recipe, for: asset.id)
             } else {
                 activeSession = nil
                 activeOriginalCI = nil
                 activePreviewCI = nil
+                activeDepthDisparityCI = nil
                 setInitialRecipe(recipesByAssetId[asset.id] ?? .identity, for: asset.id)
             }
             if activeOriginalCI == nil,
@@ -389,7 +396,7 @@ public final class StudioViewModel {
             return
         }
         let masks = activeAssetId.flatMap { resolvedMasksByAssetId[$0] } ?? [:]
-        let out = RenderPipeline.render(src, recipe: activeRecipe, resolvedMasks: masks, interactivePreview: true)
+        let out = RenderPipeline.render(src, recipe: activeRecipe, resolvedMasks: masks, depthDisparity: activeDepthDisparityCI, interactivePreview: true)
         renderedCI = out
         if showMaskOverlay, let selId = selectedMaskId ?? activeRecipe.masks.first?.id,
            let mask = activeRecipe.masks.first(where: { $0.id == selId }) {
@@ -400,7 +407,7 @@ public final class StudioViewModel {
         if isCropMode {
             var uncropped = activeRecipe
             uncropped.geometry.cropRect = .full
-            uncroppedRenderedCI = RenderPipeline.render(src, recipe: uncropped, resolvedMasks: masks, interactivePreview: true)
+            uncroppedRenderedCI = RenderPipeline.render(src, recipe: uncropped, resolvedMasks: masks, depthDisparity: activeDepthDisparityCI, interactivePreview: true)
         } else {
             uncroppedRenderedCI = nil
         }

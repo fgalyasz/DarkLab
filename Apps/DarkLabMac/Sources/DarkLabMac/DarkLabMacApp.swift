@@ -28,6 +28,13 @@ struct DarkLabMacApp: App {
             Self.runRenderVerify(outDir: URL(fileURLWithPath: CommandLine.arguments[idx + 1]))
             exit(0)
         }
+        if let idx = CommandLine.arguments.firstIndex(of: "--develop-verify"),
+           idx + 1 < CommandLine.arguments.count {
+            MainActor.assumeIsolated {
+                Self.runDevelopVerify(outPath: URL(fileURLWithPath: CommandLine.arguments[idx + 1]))
+            }
+            exit(0)
+        }
     }
 
     @MainActor
@@ -69,6 +76,35 @@ struct DarkLabMacApp: App {
         try? PrintExporter.export(ci, recipe: .identity, format: .png, to: outDir.appendingPathComponent("verify_before.png"))
         try? PrintExporter.export(upscaled, recipe: .identity, format: .png, to: outDir.appendingPathComponent("verify_after.png"))
         print("VISUAL_VERIFY_OK before=\(ci.extent.size) after=\(upscaled.extent.size)")
+    }
+
+    @MainActor
+    private static func runDevelopVerify(outPath: URL) {
+        let vm = StudioViewModel()
+        let demo = SampleShootGenerator.ensureDemoShoot()
+        vm.assets = demo
+        vm.activeAssetId = demo.first?.id
+        vm.workspaceMode = .develop
+        if let url = demo.first?.localURL, let ci = CIImage(contentsOf: url) {
+            vm.activeOriginalCI = ci
+            vm.activePreviewCI = ci
+            var r = EditRecipe.identity
+            r.tone.exposure = 0.25
+            r.toneCurve.rgbPoints = [CurvePoint(x: 0, y: 0), CurvePoint(x: 0.25, y: 0.2), CurvePoint(x: 0.75, y: 0.82), CurvePoint(x: 1, y: 1)]
+            r.colorGrading.shadows = ColorWheel(hue: 210, saturation: 0.3, luminance: 0)
+            r.portraitDepth = PortraitDepthSettings(isEnabled: true, aperture: 2.8)
+            vm.recipesByAssetId[demo[0].id] = r
+            vm.reRenderActive()
+        }
+        vm.statusBanner = "Develop Pro Ready (v2.2.0)"
+        let view = StudioRootView(vm: vm, updateVM: UpdateViewModel(), tetherVM: TetherViewModel())
+            .frame(width: 1280, height: 860)
+            .preferredColorScheme(.dark)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1.0
+        guard let cg = renderer.cgImage else { exit(1) }
+        try? PrintExporter.export(CIImage(cgImage: cg), recipe: .identity, format: .png, to: outPath)
+        print("DEVELOP_VERIFY_OK path=\(outPath.path)")
     }
 
     var body: some Scene {
@@ -125,6 +161,9 @@ struct DarkLabMacApp: App {
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {
                     Task { await updateVM.checkManually() }
+                }
+                Button("Manage AI Model Packs…") {
+                    vm.showModelPacksSheet = true
                 }
             }
             CommandGroup(replacing: .undoRedo) {

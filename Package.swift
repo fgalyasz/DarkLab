@@ -10,6 +10,7 @@ let package = Package(
         .library(name: "DarkLabAI", targets: ["DarkLabAI"]),
         .library(name: "DarkLabPhotos", targets: ["DarkLabPhotos"]),
         .library(name: "DarkLabRelease", targets: ["DarkLabRelease"]),
+        .library(name: "DarkLabPhotosExtension", targets: ["DarkLabPhotosExtension"]),
         .executable(name: "DarkLab", targets: ["DarkLabMac"])
     ],
     dependencies: [
@@ -65,6 +66,15 @@ let package = Package(
             dependencies: ["DarkLabRelease", "DarkLabCore"],
             path: "Packages/DarkLabRelease/Tests/DarkLabReleaseTests"
         ),
+        .target(
+            name: "DarkLabPhotosExtension",
+            dependencies: [
+                "DarkLabCore",
+                "DarkLabRender",
+                "DarkLabPhotos"
+            ],
+            path: "Apps/DarkLabMac/Sources/DarkLabPhotosExtension"
+        ),
         .executableTarget(
             name: "DarkLabMac",
             dependencies: [
@@ -81,6 +91,7 @@ let package = Package(
             name: "DarkLabMacTests",
             dependencies: [
                 "DarkLabMac",
+                "DarkLabPhotosExtension",
                 "DarkLabCore",
                 "DarkLabRender",
                 "DarkLabAI",
