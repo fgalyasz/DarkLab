@@ -1,7 +1,9 @@
+import AppKit
 import DarkLabCore
 import DarkLabPhotos
 import DarkLabRender
 import DarkLabTether
+import SwiftUI
 import XCTest
 @testable import DarkLabMac
 
@@ -183,6 +185,26 @@ final class DarkLabMacTests: XCTestCase {
         XCTAssertTrue((vm.statusText ?? "").contains("Continuity Camera"))
         vm.startMockProCamera()
         XCTAssertEqual(vm.sourceKind, .mockSimulator)
+        vm.stopAll()
+    }
+
+    @MainActor
+    func testTetherInspectorFitsWithin328WidthWithoutClipping() {
+        let vm = TetherViewModel()
+        vm.startContinuityFallback(deviceId: "none")
+        let continuityHosting = NSHostingView(rootView: TetherInspectorView(tetherVM: vm))
+        continuityHosting.layoutSubtreeIfNeeded()
+        XCTAssertLessThanOrEqual(continuityHosting.fittingSize.width, 328.5)
+
+        vm.startMockProCamera()
+        vm.updateSettings {
+            $0.exposureMode = .shutterPriority
+            $0.whiteBalanceMode = .custom
+            $0.portrait.isEnabled = true
+        }
+        let proHosting = NSHostingView(rootView: TetherInspectorView(tetherVM: vm))
+        proHosting.layoutSubtreeIfNeeded()
+        XCTAssertLessThanOrEqual(proHosting.fittingSize.width, 328.5)
         vm.stopAll()
     }
 }

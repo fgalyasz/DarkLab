@@ -1,0 +1,281 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000010000000000000001 /* DarkLabTetherIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000001 /* DarkLabTetherIOSApp.swift */; };
+		A10000020000000000000001 /* CameraCapabilitiesBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000001 /* CameraCapabilitiesBuilder.swift */; };
+		A10000030000000000000001 /* CameraEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000030000000000000001 /* CameraEngine.swift */; };
+		A10000040000000000000001 /* PhotosSaveService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000040000000000000001 /* PhotosSaveService.swift */; };
+		A10000050000000000000001 /* MotionLevelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000050000000000000001 /* MotionLevelProvider.swift */; };
+		A10000060000000000000001 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000060000000000000001 /* QRScannerView.swift */; };
+		A10000070000000000000001 /* TetherCompanionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000070000000000000001 /* TetherCompanionModel.swift */; };
+		A10000080000000000000001 /* TetherCompanionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000080000000000000001 /* TetherCompanionView.swift */; };
+		A10000090000000000000001 /* DarkLabTether in Frameworks */ = {isa = PBXBuildFile; productRef = A60000010000000000000001 /* DarkLabTether */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A20000010000000000000001 /* DarkLabTetherIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DarkLabTetherIOSApp.swift; sourceTree = "<group>"; };
+		A20000020000000000000001 /* CameraCapabilitiesBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraCapabilitiesBuilder.swift; sourceTree = "<group>"; };
+		A20000030000000000000001 /* CameraEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraEngine.swift; sourceTree = "<group>"; };
+		A20000040000000000000001 /* PhotosSaveService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotosSaveService.swift; sourceTree = "<group>"; };
+		A20000050000000000000001 /* MotionLevelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionLevelProvider.swift; sourceTree = "<group>"; };
+		A20000060000000000000001 /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
+		A20000070000000000000001 /* TetherCompanionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TetherCompanionModel.swift; sourceTree = "<group>"; };
+		A20000080000000000000001 /* TetherCompanionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TetherCompanionView.swift; sourceTree = "<group>"; };
+		A20000090000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A20000100000000000000001 /* DarkLabTetherIOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DarkLabTetherIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A30000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000090000000000000001 /* DarkLabTether in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A40000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A40000020000000000000001 /* Sources */,
+				A20000090000000000000001 /* Info.plist */,
+				A40000080000000000000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A40000020000000000000001 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				A20000010000000000000001 /* DarkLabTetherIOSApp.swift */,
+				A40000030000000000000001 /* Camera */,
+				A40000040000000000000001 /* Photos */,
+				A40000050000000000000001 /* Telemetry */,
+				A40000060000000000000001 /* Pairing */,
+				A40000070000000000000001 /* Views */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		A40000030000000000000001 /* Camera */ = {
+			isa = PBXGroup;
+			children = (
+				A20000020000000000000001 /* CameraCapabilitiesBuilder.swift */,
+				A20000030000000000000001 /* CameraEngine.swift */,
+			);
+			path = Camera;
+			sourceTree = "<group>";
+		};
+		A40000040000000000000001 /* Photos */ = {
+			isa = PBXGroup;
+			children = (
+				A20000040000000000000001 /* PhotosSaveService.swift */,
+			);
+			path = Photos;
+			sourceTree = "<group>";
+		};
+		A40000050000000000000001 /* Telemetry */ = {
+			isa = PBXGroup;
+			children = (
+				A20000050000000000000001 /* MotionLevelProvider.swift */,
+			);
+			path = Telemetry;
+			sourceTree = "<group>";
+		};
+		A40000060000000000000001 /* Pairing */ = {
+			isa = PBXGroup;
+			children = (
+				A20000060000000000000001 /* QRScannerView.swift */,
+			);
+			path = Pairing;
+			sourceTree = "<group>";
+		};
+		A40000070000000000000001 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				A20000070000000000000001 /* TetherCompanionModel.swift */,
+				A20000080000000000000001 /* TetherCompanionView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		A40000080000000000000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A20000100000000000000001 /* DarkLabTetherIOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A50000010000000000000001 /* DarkLabTetherIOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000020000000000000001 /* Build configuration list for PBXNativeTarget "DarkLabTetherIOS" */;
+			buildPhases = (
+				A50000020000000000000001 /* Sources */,
+				A30000010000000000000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DarkLabTetherIOS;
+			packageProductDependencies = (
+				A60000010000000000000001 /* DarkLabTether */,
+			);
+			productName = DarkLabTetherIOS;
+			productReference = A20000100000000000000001 /* DarkLabTetherIOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A70000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = A80000010000000000000001 /* Build configuration list for PBXProject "DarkLabTetherIOS" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A40000010000000000000001;
+			packageReferences = (
+				A90000010000000000000001 /* XCLocalSwiftPackageReference "../../Packages/DarkLabTether" */,
+			);
+			productRefGroup = A40000080000000000000001 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A50000010000000000000001 /* DarkLabTetherIOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A50000020000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000010000000000000001 /* DarkLabTetherIOSApp.swift in Sources */,
+				A10000020000000000000001 /* CameraCapabilitiesBuilder.swift in Sources */,
+				A10000030000000000000001 /* CameraEngine.swift in Sources */,
+				A10000040000000000000001 /* PhotosSaveService.swift in Sources */,
+				A10000050000000000000001 /* MotionLevelProvider.swift in Sources */,
+				A10000060000000000000001 /* QRScannerView.swift in Sources */,
+				A10000070000000000000001 /* TetherCompanionModel.swift in Sources */,
+				A10000080000000000000001 /* TetherCompanionView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		AA0000010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		AA0000020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AA0000030000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = QT44QP4A35;
+				INFOPLIST_FILE = Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tenprintsoftware.darklab.tether;
+				PRODUCT_NAME = DarkLabTetherIOS;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1";
+			};
+			name = Debug;
+		};
+		AA0000040000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = QT44QP4A35;
+				INFOPLIST_FILE = Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tenprintsoftware.darklab.tether;
+				PRODUCT_NAME = DarkLabTetherIOS;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A80000010000000000000001 /* Build configuration list for PBXProject "DarkLabTetherIOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000010000000000000001 /* Debug */,
+				AA0000020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A80000020000000000000001 /* Build configuration list for PBXNativeTarget "DarkLabTetherIOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000030000000000000001 /* Debug */,
+				AA0000040000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A90000010000000000000001 /* XCLocalSwiftPackageReference "../../Packages/DarkLabTether" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/DarkLabTether;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A60000010000000000000001 /* DarkLabTether */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A90000010000000000000001 /* XCLocalSwiftPackageReference "../../Packages/DarkLabTether" */;
+			productName = DarkLabTether;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A70000010000000000000001 /* Project object */;
+}
