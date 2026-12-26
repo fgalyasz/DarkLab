@@ -8,6 +8,13 @@ public protocol PhotoLibraryProviding: Sendable {
     func fetchCollections() async -> [PhotoCollectionItem]
     func fetchAssets(in collectionId: String) async -> [PhotoAssetItem]
     func loadThumbnail(for assetId: String, targetSize: CGSize) async -> CGImage?
+    func loadOriginalThumbnail(for assetId: String, targetSize: CGSize) async -> CGImage?
+}
+
+public extension PhotoLibraryProviding {
+    func loadOriginalThumbnail(for assetId: String, targetSize: CGSize) async -> CGImage? {
+        await loadThumbnail(for: assetId, targetSize: targetSize)
+    }
 }
 
 public final class PhotoLibraryRepository: PhotoLibraryProviding, @unchecked Sendable {
@@ -49,10 +56,23 @@ public final class PhotoLibraryRepository: PhotoLibraryProviding, @unchecked Sen
     }
 
     public func loadThumbnail(for assetId: String, targetSize: CGSize) async -> CGImage? {
+        await requestThumbnail(for: assetId, targetSize: targetSize, version: .current)
+    }
+
+    public func loadOriginalThumbnail(for assetId: String, targetSize: CGSize) async -> CGImage? {
+        await requestThumbnail(for: assetId, targetSize: targetSize, version: .unadjusted)
+    }
+
+    private func requestThumbnail(
+        for assetId: String,
+        targetSize: CGSize,
+        version: PHImageRequestOptionsVersion
+    ) async -> CGImage? {
         let fetch = PHAsset.fetchAssets(withLocalIdentifiers: [assetId], options: nil)
         guard let asset = fetch.firstObject else { return nil }
         return await withCheckedContinuation { cont in
             let opts = PHImageRequestOptions()
+            opts.version = version
             opts.deliveryMode = .highQualityFormat
             opts.isNetworkAccessAllowed = true
             opts.resizeMode = .fast

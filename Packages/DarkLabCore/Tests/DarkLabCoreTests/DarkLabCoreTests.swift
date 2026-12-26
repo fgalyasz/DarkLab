@@ -97,9 +97,11 @@ final class DarkLabCoreTests: XCTestCase {
         let stats = SceneStats(category: .backlit, meanLuminance: 0.25, shadowClippedRatio: 0.08, hasFaces: true)
         let r = AIAutoDevelopSolver.solve(stats: stats, naturalCamera: true, strength: 1.0)
         XCTAssertGreaterThan(r.tone.exposure, 0.2)
-        XCTAssertGreaterThan(r.tone.shadows, 0.3)
-        XCTAssertLessThan(r.presence.texture, 0)
-        XCTAssertEqual(r.masks.first?.kind, .subject)
+        XCTAssertGreaterThanOrEqual(r.tone.shadows, 0.4)
+        XCTAssertEqual(r.presence, PresenceSettings())
+        XCTAssertTrue(r.masks.isEmpty)
+        XCTAssertEqual(r.filmGrain, FilmGrainSettings())
+        XCTAssertEqual(r.detail, DetailSettings())
         XCTAssertEqual(AIAutoDevelopSolver.solve(stats: stats, naturalCamera: true, strength: 0), .identity)
     }
 
@@ -118,7 +120,7 @@ final class DarkLabCoreTests: XCTestCase {
         let r = AIAutoDevelopSolver.solve(stats: stats, naturalCamera: true, strength: 1.0)
         XCTAssertGreaterThan(r.tone.blacks, 0)
         XCTAssertGreaterThanOrEqual(r.tone.shadows, 0.28)
-        XCTAssertGreaterThan(r.toneCurve.darks, 0)
+        XCTAssertEqual(r.toneCurve, ToneCurveSettings())
     }
 
     func testAIAutoDevelopAddsDynamicPunchAndAnchorsBlacks() {
@@ -140,9 +142,9 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertLessThan(r.tone.blacks, 0)
         XCTAssertLessThanOrEqual(r.tone.highlights, -0.22)
         XCTAssertLessThanOrEqual(r.tone.whites, 0.08)
-        XCTAssertEqual(r.hsl.orange.luminance, 0)
-        XCTAssertGreaterThan(r.presence.clarity, 0)
-        XCTAssertEqual(r.toneCurve.highlightsLift, 0)
+        XCTAssertEqual(r.hsl, HSLSettings())
+        XCTAssertEqual(r.presence, PresenceSettings())
+        XCTAssertEqual(r.toneCurve, ToneCurveSettings())
     }
 
     func testToneMatchSolverNormalAndMixedLightingWarning() {
@@ -375,40 +377,95 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertEqual(trimmed.history.current, bigStack.current)
     }
 
-    func testAIAutoDevelopBuildsOnPreviousPhaseAndConverges() {
+    func testAIAutoDevelopEvaluatesOriginalAndPreservesNonAIParameters() {
         var base = EditRecipe.identity
         base.geometry.cropRect = CropRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)
         base.geometry.rotation90 = 90
+        base.geometry.straightenAngle = 3.5
         base.portraitDepth = PortraitDepthSettings(isEnabled: true, aperture: 2.0)
-        base.filmGrain = FilmGrainPreset.triX400.settings
-        base.tone.exposure = 0.45
-
-        let balanced = SceneStats(
-            category: .general,
-            meanLuminance: 0.48,
-            highlightClippedRatio: 0.0,
-            shadowClippedRatio: 0.0,
-            dynamicRange: 0.72,
-            saturationMean: 0.36,
-            warmthBias: 0.0,
-            darkToneRatio: 0.15,
-            p05Luminance: 0.05,
-            p95Luminance: 0.86
+        base.presence = PresenceSettings(texture: 0.22, clarity: 0.31, dehaze: 0.14, vibrance: -0.18, saturation: 0.12)
+        base.toneCurve = ToneCurveSettings(
+            shadowsLift: 0.08,
+            darks: -0.12,
+            lights: 0.15,
+            highlightsLift: -0.05,
+            rgbPoints: [CurvePoint(x: 0, y: 0), CurvePoint(x: 0.25, y: 0.18), CurvePoint(x: 0.75, y: 0.84), CurvePoint(x: 1, y: 1)]
         )
-        let converged = AIAutoDevelopSolver.solve(stats: balanced, baseRecipe: base, naturalCamera: true, strength: 1.0)
-        XCTAssertEqual(converged.geometry, base.geometry)
-        XCTAssertEqual(converged.portraitDepth, base.portraitDepth)
-        XCTAssertEqual(converged.filmGrain, base.filmGrain)
-        XCTAssertEqual(converged.tone.exposure, base.tone.exposure, accuracy: 0.001)
+        base.hsl.orange.luminance = 0.15
+        base.colorGrading.shadows = ColorWheel(hue: 210, saturation: 0.4, luminance: -0.05)
+        base.filmGrain = FilmGrainPreset.triX400.settings
+        base.masks = [LocalMask(kind: .sky, name: "Sky", exposure: -0.35)]
+        base.detail = DetailSettings(sharpening: 0.4, luminanceNR: 0.1, colorNR: 0.1, deSmartphoneHalo: 0.2)
+        base.vignette = VignetteSettings(amount: -0.3, midpoint: 0.45, feather: 0.6)
+        base.printIntent = PrintIntentSettings(upscaleFactor: .x2, deSmartphone: true, media: .glossy, colorProfile: .adobeRGB)
+        base.appliedPreset = AppliedPresetState(
+            presetId: UUID(),
+            presetName: "Test",
+            amount: 0.8,
+            base: PresetLayerValues(),
+            target: PresetLayerValues()
+        )
+        base.enabledSections.presence = false
+        base.enabledSections.toneCurve = false
+        base.wb = WhiteBalanceSettings(temp: 7900, tint: 28)
+        base.tone.exposure = 1.75
 
-        let darkWarm = SceneStats(category: .portrait, meanLuminance: 0.28, warmthBias: 0.2, darkToneRatio: 0.35)
-        let wbOnly = AIAutoDevelopSolver.solveWhiteBalance(stats: darkWarm, baseRecipe: base)
-        XCTAssertLessThan(wbOnly.wb.temp, base.wb.temp)
+        let stats = SceneStats(
+            category: .portrait,
+            meanLuminance: 0.32,
+            highlightClippedRatio: 0.01,
+            shadowClippedRatio: 0.07,
+            dynamicRange: 0.58,
+            saturationMean: 0.30,
+            warmthBias: 0.22,
+            hasFaces: true,
+            darkToneRatio: 0.30,
+            p05Luminance: 0.02,
+            p95Luminance: 0.80,
+            brightToneRatio: 0.10
+        )
+
+        let fromIdentity = AIAutoDevelopSolver.solve(stats: stats, baseRecipe: .identity, naturalCamera: true, strength: 1.0)
+        let first = AIAutoDevelopSolver.solve(stats: stats, baseRecipe: base, naturalCamera: true, strength: 1.0)
+        let second = AIAutoDevelopSolver.solve(stats: stats, baseRecipe: first, naturalCamera: true, strength: 1.0)
+
+        XCTAssertEqual(first.wb, fromIdentity.wb)
+        XCTAssertEqual(first.tone, fromIdentity.tone)
+        XCTAssertEqual(second, first)
+
+        let partial1 = AIAutoDevelopSolver.solve(stats: stats, baseRecipe: base, naturalCamera: true, strength: 0.7)
+        let partial2 = AIAutoDevelopSolver.solve(stats: stats, baseRecipe: partial1, naturalCamera: true, strength: 0.7)
+        XCTAssertEqual(partial1, partial2)
+        XCTAssertEqual(AIAutoDevelopSolver.solve(stats: stats, baseRecipe: base, naturalCamera: true, strength: 0.0), base)
+
+        XCTAssertEqual(first.geometry, base.geometry)
+        XCTAssertEqual(first.portraitDepth, base.portraitDepth)
+        XCTAssertEqual(first.presence, base.presence)
+        XCTAssertEqual(first.toneCurve, base.toneCurve)
+        XCTAssertEqual(first.hsl, base.hsl)
+        XCTAssertEqual(first.colorGrading, base.colorGrading)
+        XCTAssertEqual(first.filmGrain, base.filmGrain)
+        XCTAssertEqual(first.masks, base.masks)
+        XCTAssertEqual(first.detail, base.detail)
+        XCTAssertEqual(first.vignette, base.vignette)
+        XCTAssertEqual(first.printIntent, base.printIntent)
+        XCTAssertEqual(first.appliedPreset, base.appliedPreset)
+        XCTAssertEqual(first.enabledSections, base.enabledSections)
+
+        let wbOnly = AIAutoDevelopSolver.solveWhiteBalance(stats: stats, baseRecipe: base)
+        XCTAssertEqual(wbOnly.wb, fromIdentity.wb)
+        XCTAssertEqual(wbOnly.wb.tint, 0)
         XCTAssertEqual(wbOnly.tone, base.tone)
+        XCTAssertEqual(wbOnly.geometry, base.geometry)
+        XCTAssertEqual(wbOnly.presence, base.presence)
+        XCTAssertEqual(wbOnly.toneCurve, base.toneCurve)
 
-        let toneOnly = AIAutoDevelopSolver.solveBasicTone(stats: darkWarm, baseRecipe: base)
-        XCTAssertGreaterThan(toneOnly.tone.exposure, base.tone.exposure)
+        let toneOnly = AIAutoDevelopSolver.solveBasicTone(stats: stats, baseRecipe: base)
+        XCTAssertEqual(toneOnly.tone, fromIdentity.tone)
         XCTAssertEqual(toneOnly.wb, base.wb)
+        XCTAssertEqual(toneOnly.geometry, base.geometry)
+        XCTAssertEqual(toneOnly.presence, base.presence)
+        XCTAssertEqual(toneOnly.toneCurve, base.toneCurve)
     }
 
     func testStyleApplierComposesIncrementallyOntoBasePhase() {

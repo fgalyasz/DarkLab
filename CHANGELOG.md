@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.1 - 2026-12-26
+
+- **Original-Based Idempotent AI Auto-Develop (`FR-440`–`FR-442`, `ADR-223`):**
+  - `runAIAutoDevelopOnSelection`, `runAIWhiteBalanceOnSelection`, and `runAIBasicToneOnSelection` now evaluate `Original` unedited pixels (`loadCGImage`, backed by `PHImageRequestOptionsVersion.unadjusted` for PhotoKit assets) instead of the rendered preview, making repeated AI runs deterministic and immune to prior WB/Tone edits.
+  - Refactored `AIAutoDevelopSolver.solve`, `solveWhiteBalance`, and `solveBasicTone` to compute canonical `WhiteBalanceSettings` and/or `ToneSettings` from Original `SceneStats` while preserving every AI-independent parameter (`Crop & Geometry`, `Portrait Depth`, `Presence`, `Tone Curve`, `8-Band HSL`, `Color Grading`, `Film Grain`, `Masks`, `Detail`, `Vignette`, `Print Intent`, `Applied Preset`, and non-AI `enabledSections`) bit-for-bit.
+
 ## 2.5.0 - 2026-12-26
 
 - **Per-Block Develop On/Off Toggles (`FR-433`–`FR-437`):**

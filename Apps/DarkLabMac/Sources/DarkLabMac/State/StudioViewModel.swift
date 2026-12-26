@@ -1063,15 +1063,12 @@ public final class StudioViewModel {
         let targets = targetAssetsForAI
         var appliedCount = 0
         for asset in targets {
-            if let cg = await loadCurrentRenderedCGImage(for: asset) {
+            if let cg = await loadCGImage(for: asset) {
                 let stats = SceneStatsExtractor.extract(from: cg)
                 let base = recipesByAssetId[asset.id] ?? .identity
                 var solved = AIAutoDevelopSolver.solve(stats: stats, baseRecipe: base, naturalCamera: naturalCamera, strength: 1.0)
                 solved.enabledSections.whiteBalance = true
                 solved.enabledSections.tone = true
-                solved.enabledSections.presence = true
-                solved.enabledSections.hsl = true
-                solved.enabledSections.filmGrain = true
                 recordBatchEdit(
                     for: asset.id,
                     recipe: solved,
@@ -1079,7 +1076,6 @@ public final class StudioViewModel {
                     detail: naturalCamera ? "Natural" : "Standard",
                     actionKind: .aiAutoDevelop
                 )
-                resolveMasksIfNeeded(for: asset.id)
                 appliedCount += 1
             }
         }
@@ -1096,7 +1092,7 @@ public final class StudioViewModel {
         defer { isBusy = false }
         var appliedCount = 0
         for asset in targetAssetsForAI {
-            if let cg = await loadCurrentRenderedCGImage(for: asset) {
+            if let cg = await loadCGImage(for: asset) {
                 let stats = SceneStatsExtractor.extract(from: cg)
                 let base = recipesByAssetId[asset.id] ?? .identity
                 var solved = AIAutoDevelopSolver.solveWhiteBalance(stats: stats, baseRecipe: base)
@@ -1120,7 +1116,7 @@ public final class StudioViewModel {
         defer { isBusy = false }
         var appliedCount = 0
         for asset in targetAssetsForAI {
-            if let cg = await loadCurrentRenderedCGImage(for: asset) {
+            if let cg = await loadCGImage(for: asset) {
                 let stats = SceneStatsExtractor.extract(from: cg)
                 let base = recipesByAssetId[asset.id] ?? .identity
                 var solved = AIAutoDevelopSolver.solveBasicTone(stats: stats, baseRecipe: base)
@@ -1173,6 +1169,6 @@ public final class StudioViewModel {
            let ci = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) {
             return MetalKernelLibrary.shared.ciContext.createCGImage(ci, from: ci.extent)
         }
-        return await photoRepo.loadThumbnail(for: asset.id, targetSize: CGSize(width: 1024, height: 1024))
+        return await photoRepo.loadOriginalThumbnail(for: asset.id, targetSize: CGSize(width: 1024, height: 1024))
     }
 }
