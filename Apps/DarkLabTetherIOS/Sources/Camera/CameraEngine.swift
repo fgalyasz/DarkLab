@@ -34,6 +34,20 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
         }
     }
 
+    public func pauseForQRScan() {
+        sessionQueue.async { [weak self] in
+            guard let self, self.session.isRunning else { return }
+            self.session.stopRunning()
+        }
+    }
+
+    public func resumeAfterQRScan() {
+        sessionQueue.async { [weak self] in
+            guard let self, !self.session.isRunning else { return }
+            self.session.startRunning()
+        }
+    }
+
     public func apply(settings: CameraSettings) {
         let validated = CameraSettingsValidator.validated(settings, against: capabilities)
         sessionQueue.async { [weak self] in

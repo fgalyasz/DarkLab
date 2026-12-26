@@ -82,13 +82,19 @@ public final class TetherViewModel {
 
     private let browser = TetherBrowser()
     private let channel = TetherConnectionChannel()
+    private let hostServer = TetherServer()
     private let continuity = ContinuityCameraSource()
     private let mockCamera = MockTetherCamera()
     private let libraryMonitor = PhotoLibraryChangeMonitor()
 
+    private var usingIncomingHostChannel = false
     private var frameCounter = 0
     private var histogramTask: Task<Void, Never>?
     private var captureTask: Task<Void, Never>?
+
+    private var activeCompanionChannel: TetherConnectionChannel {
+        usingIncomingHostChannel ? hostServer.channel : channel
+    }
 
     public init() {
         wireCallbacks()
@@ -98,6 +104,7 @@ public final class TetherViewModel {
         connectionState = TetherSessionStateMachine.transition(from: connectionState, event: .startDiscovery)
         continuityDevices = ContinuityCameraSource.availableDevices()
         browser.start()
+        try? hostServer.startDirectTCPOnly()
         libraryMonitor.start()
     }
 
@@ -105,9 +112,11 @@ public final class TetherViewModel {
         captureTask?.cancel()
         browser.stop()
         channel.disconnect()
+        hostServer.stop()
         continuity.stop()
         mockCamera.stop()
         libraryMonitor.stop()
+        usingIncomingHostChannel = false
         sourceKind = .disconnected
         connectionState = .idle
     }
@@ -115,6 +124,7 @@ public final class TetherViewModel {
     public func connectToPeer(_ peer: TetherPeerEndpoint) {
         continuity.stop()
         mockCamera.stop()
+        usingIncomingHostChannel = false
         sourceKind = .companion
         connectionState = .pairing
         channel.connect(to: peer.endpoint)
@@ -147,7 +157,7 @@ public final class TetherViewModel {
         settings = CameraSettingsValidator.validated(next, against: capabilities)
         switch sourceKind {
         case .companion:
-            channel.sendControl(.updateSettings(settings))
+            activeCompanionChannel.sendControl(.updateSettings(settings))
         case .mockSimulator:
             mockCamera.apply(settings: settings)
         case .continuityFallback, .disconnected:
@@ -221,7 +231,7 @@ public final class TetherViewModel {
     public func toggleBlackout() {
         isBlackout.toggle()
         if sourceKind == .companion {
-            channel.sendControl(.setBlackout(isBlackout))
+            activeCompanionChannel.sendControl(.setBlackout(isBlackout))
         } else if sourceKind == .mockSimulator {
             mockCamera.setBlackout(isBlackout)
         }
@@ -281,7 +291,7 @@ public final class TetherViewModel {
         )
         switch sourceKind {
         case .companion:
-            channel.sendControl(.captureRequest(request))
+            activeCompanionChannel.sendControl(.captureRequest(request))
         case .mockSimulator:
             let (result, jpeg) = mockCamera.capture(request: request)
             await recordCapture(result: result, imageData: jpeg, isFullMacSave: request.saveTarget == .macApplePhotosDirect)
@@ -298,7 +308,7 @@ public final class TetherViewModel {
 
     private func sendFocusCommand(_ cmd: TetherFocusCommand) {
         if sourceKind == .companion {
-            channel.sendControl(.focusCommand(cmd))
+            activeCompanionChannel.sendControl(.focusCommand(cmd))
         } else if sourceKind == .mockSimulator {
             mockCamera.applyFocus(cmd)
         }
@@ -307,6 +317,29 @@ public final class TetherViewModel {
     private func wireCallbacks() {
         browser.onPeersChanged = { [weak self] peers in
             Task { @MainActor in self?.discoveredPeers = peers }
+        }
+        hostServer.onListenerStateChanged = { [weak self] _, port in
+            Task { @MainActor in
+                guard let self, let port else { return }
+                self.pairingToken = self.pairingToken.withEndpoint(
+                    ipAddress: LocalIPv4Resolver.primaryLANAddress(),
+                    port: port
+                )
+            }
+        }
+        hostServer.onClientConnected = { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.continuity.stop()
+                self.mockCamera.stop()
+                self.usingIncomingHostChannel = true
+                self.sourceKind = .companion
+                self.connectionState = .pairing
+                self.showPairingSheet = false
+            }
+        }
+        hostServer.channel.onPacket = { [weak self] packet in
+            Task { @MainActor in await self?.handlePacket(packet) }
         }
         channel.onStateChanged = { [weak self] connected, errorMessage in
             Task { @MainActor in
@@ -357,6 +390,16 @@ public final class TetherViewModel {
 
     private func handleControlMessage(_ msg: TetherControlMessage) {
         switch msg {
+        case .hello(let name, _):
+            statusText = "Connected to \(name)"
+        case .pairVerify(let pin):
+            if pairingToken.matches(candidatePIN: pin) {
+                connectionState = .connected
+                activeCompanionChannel.sendControl(.pairAccepted(deviceName: Host.current().localizedName ?? "DarkLab Mac"))
+                statusText = "Paired via direct QR/PIN"
+            } else {
+                activeCompanionChannel.sendControl(.pairRejected(reason: "Invalid PIN"))
+            }
         case .pairAccepted(let name):
             connectionState = .connected
             statusText = "Paired with \(name)"
@@ -366,7 +409,7 @@ public final class TetherViewModel {
         case .capabilities(let caps):
             capabilities = caps
             settings = CameraSettingsValidator.validated(settings, against: caps)
-            channel.sendControl(.updateSettings(settings))
+            activeCompanionChannel.sendControl(.updateSettings(settings))
         case .telemetry(let tel):
             telemetry = tel
         case .captureResult(let res):

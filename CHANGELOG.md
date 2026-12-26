@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.3 - 2026-12-26
+
+- **Direct QR TCP Pairing (`darklab-tether://`), Camera Scanner Pause & Bonjour Diagnostics:**
+  - Registered `darklab-tether` `CFBundleURLTypes` in `DarkLabTetherIOS/Info.plist` and wired `.onOpenURL` + foreground `scenePhase` recovery so scanning the Mac QR code works directly from both the built-in iPhone Camera app and `Scan Mac QR`.
+  - Extended `PairingToken` and `TetherServer`/`TetherConnectionChannel` with `ip:port` direct TCP connection + `LocalIPv4Resolver`, allowing `DarkLabMac` (`hostServer`) and `DarkLabTetherIOS` (`directChannel` + manual IP/Port/PIN fallback) to pair even when mDNS/Bonjour discovery is blocked.
+  - Added `CameraEngine.pauseForQRScan()` / `resumeAfterQRScan()` so the in-app QR scanner never conflicts with the active back-camera session.
+
 ## 2.1.2 - 2026-12-26
 
 - **Tether Inspector Width & iPhone-Only Xcode Target:**
