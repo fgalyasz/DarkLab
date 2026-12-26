@@ -247,4 +247,27 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertFalse(decoded.flipHorizontal)
         XCTAssertEqual(decoded.verticalPerspective, 0)
     }
+
+    func testSplineCurveEvaluatorMonotonicityUpsertAndRemove() {
+        let linear = SplineCurveEvaluator.evaluateLUT(points: ToneCurveSettings.linearPoints, samples: 11)
+        XCTAssertEqual(linear[0], 0.0, accuracy: 1e-6)
+        XCTAssertEqual(linear[5], 0.5, accuracy: 1e-6)
+        XCTAssertEqual(linear[10], 1.0, accuracy: 1e-6)
+
+        var pts = ToneCurveSettings.linearPoints
+        pts = SplineCurveEvaluator.upsertPoint(CurvePoint(x: 0.25, y: 0.15), in: pts)
+        pts = SplineCurveEvaluator.upsertPoint(CurvePoint(x: 0.75, y: 0.85), in: pts)
+        XCTAssertEqual(pts.count, 4)
+
+        let lut = SplineCurveEvaluator.evaluateLUT(points: pts, samples: 65)
+        for i in 1..<lut.count {
+            XCTAssertGreaterThanOrEqual(lut[i], lut[i - 1] - 1e-6)
+        }
+        XCTAssertGreaterThan(SplineCurveEvaluator.evaluate(x: 0.75, points: pts), 0.80)
+
+        let cannotRemoveEndpoint = SplineCurveEvaluator.removePoint(at: 0, from: pts)
+        XCTAssertEqual(cannotRemoveEndpoint.count, 4)
+        let removedInterior = SplineCurveEvaluator.removePoint(at: 1, from: pts)
+        XCTAssertEqual(removedInterior.count, 3)
+    }
 }

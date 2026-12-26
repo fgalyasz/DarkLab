@@ -1,0 +1,169 @@
+import DarkLabCore
+import SwiftUI
+
+public enum ColorWheelRole: String, CaseIterable, Sendable {
+    case shadows = "Shad"
+    case midtones = "Mid"
+    case highlights = "High"
+    case global = "Global"
+}
+
+public struct ColorWheelControlView: View {
+    @Binding public var wheel: ColorWheel
+    public let size: CGFloat
+
+    public init(wheel: Binding<ColorWheel>, size: CGFloat = 132) {
+        self._wheel = wheel
+        self.size = size
+    }
+
+    public var body: some View {
+        let radius = size * 0.5
+        let rad = wheel.hue * .pi / 180.0
+        let dist = min(max(wheel.saturation, 0), 1) * (radius - 7)
+        let puckX = radius + CGFloat(cos(rad) * dist)
+        let puckY = radius - CGFloat(sin(rad) * dist)
+
+        ZStack {
+            Circle()
+                .fill(AngularGradient(
+                    colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red],
+                    center: .center
+                ))
+                .overlay(
+                    Circle().fill(RadialGradient(
+                        colors: [.white.opacity(0.88), .clear],
+                        center: .center,
+                        startRadius: 0,
+                        endRadius: radius
+                    ))
+                )
+                .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+
+            Path { p in
+                p.move(to: CGPoint(x: radius - 5, y: radius))
+                p.addLine(to: CGPoint(x: radius + 5, y: radius))
+                p.move(to: CGPoint(x: radius, y: radius - 5))
+                p.addLine(to: CGPoint(x: radius, y: radius + 5))
+            }
+            .stroke(Color.black.opacity(0.45), lineWidth: 1)
+
+            Circle()
+                .fill(Color.white)
+                .frame(width: 11, height: 11)
+                .overlay(Circle().stroke(Color.black.opacity(0.7), lineWidth: 1.5))
+                .position(x: puckX, y: puckY)
+        }
+        .frame(width: size, height: size)
+        .contentShape(Circle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let dx = Double(value.location.x - radius)
+                    let dy = Double(radius - value.location.y)
+                    let mag = min(hypot(dx, dy) / Double(radius - 7), 1.0)
+                    var deg = atan2(dy, dx) * 180.0 / .pi
+                    if deg < 0 { deg += 360.0 }
+                    wheel.hue = deg
+                    wheel.saturation = mag
+                }
+        )
+        .onTapGesture(count: 2) {
+            wheel.hue = 0
+            wheel.saturation = 0
+        }
+    }
+}
+
+public struct ColorGradingCardView: View {
+    @Bindable var vm: StudioViewModel
+    @State private var role: ColorWheelRole = .shadows
+
+    public init(vm: StudioViewModel) {
+        self.vm = vm
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("Wheel", selection: $role) {
+                ForEach(ColorWheelRole.allCases, id: \.self) { r in
+                    Text(r.rawValue).tag(r)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .controlSize(.small)
+
+            HStack {
+                Spacer()
+                ColorWheelControlView(wheel: wheelBinding)
+                Spacer()
+            }
+
+            HStack {
+                Text(String(format: "Hue %.0f°  Sat %.0f%%", wheelBinding.wrappedValue.hue, wheelBinding.wrappedValue.saturation * 100))
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Reset") {
+                    wheelBinding.wrappedValue = ColorWheel()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+
+            gradingSlider("Luminance", value: Binding(
+                get: { wheelBinding.wrappedValue.luminance },
+                set: { val in var w = wheelBinding.wrappedValue; w.luminance = val; wheelBinding.wrappedValue = w }
+            ), range: -1...1, defaultVal: 0)
+            gradingSlider("Blending", value: recipeBinding(\.colorGrading.blending), range: 0...1, defaultVal: 0.5)
+            gradingSlider("Balance", value: recipeBinding(\.colorGrading.balance), range: -1...1, defaultVal: 0)
+        }
+    }
+
+    private var wheelBinding: Binding<ColorWheel> {
+        Binding(
+            get: {
+                switch role {
+                case .shadows: return vm.activeRecipe.colorGrading.shadows
+                case .midtones: return vm.activeRecipe.colorGrading.midtones
+                case .highlights: return vm.activeRecipe.colorGrading.highlights
+                case .global: return vm.activeRecipe.colorGrading.global
+                }
+            },
+            set: { newVal in
+                var r = vm.activeRecipe
+                switch role {
+                case .shadows: r.colorGrading.shadows = newVal
+                case .midtones: r.colorGrading.midtones = newVal
+                case .highlights: r.colorGrading.highlights = newVal
+                case .global: r.colorGrading.global = newVal
+                }
+                vm.updateRecipe(r, label: "Color Grading")
+            }
+        )
+    }
+
+    private func recipeBinding(_ keyPath: WritableKeyPath<EditRecipe, Double>) -> Binding<Double> {
+        Binding(
+            get: { vm.activeRecipe[keyPath: keyPath] },
+            set: { newVal in
+                var r = vm.activeRecipe
+                r[keyPath: keyPath] = newVal
+                vm.updateRecipe(r, label: "Color Grading")
+            }
+        )
+    }
+
+    private func gradingSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, defaultVal: Double) -> some View {
+        VStack(spacing: 1) {
+            HStack {
+                Text(title).font(.caption2).foregroundStyle(.secondary)
+                    .onTapGesture(count: 2) { value.wrappedValue = defaultVal }
+                Spacer()
+                Text(String(format: "%.2f", value.wrappedValue)).font(.caption2.monospaced())
+            }
+            Slider(value: value, in: range).controlSize(.mini)
+        }
+    }
+}
