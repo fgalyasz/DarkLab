@@ -167,4 +167,29 @@ final class DarkLabRenderTests: XCTestCase {
         XCTAssertNotNil(sampled)
         XCTAssertGreaterThan(sampled?.0 ?? 0, 0.4)
     }
+
+    func testSplineToneCurvePerChannelAndColorGradingBalance() throws {
+        let input = sampleImage(width: 48, height: 48, r: 0.5, g: 0.5, b: 0.5)
+        let baseMean = meanRGBA(input)
+
+        var curveRecipe = EditRecipe.identity
+        curveRecipe.toneCurve.redPoints = [
+            CurvePoint(x: 0, y: 0),
+            CurvePoint(x: 0.5, y: 0.82),
+            CurvePoint(x: 1, y: 1)
+        ]
+        curveRecipe.toneCurve.bluePoints = [
+            CurvePoint(x: 0, y: 0),
+            CurvePoint(x: 0.5, y: 0.22),
+            CurvePoint(x: 1, y: 1)
+        ]
+        let curveMean = meanRGBA(RenderPipeline.render(input, recipe: curveRecipe))
+        XCTAssertGreaterThan(curveMean.0, baseMean.0 + 0.12)
+        XCTAssertLessThan(curveMean.2, baseMean.2 - 0.12)
+
+        var gradingRecipe = EditRecipe.identity
+        gradingRecipe.colorGrading.global = ColorWheel(hue: 220, saturation: 0.6, luminance: 0.0)
+        let gradingMean = meanRGBA(RenderPipeline.render(input, recipe: gradingRecipe))
+        XCTAssertNotEqual(gradingMean.2, baseMean.2)
+    }
 }

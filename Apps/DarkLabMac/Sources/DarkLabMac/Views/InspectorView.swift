@@ -3,6 +3,7 @@ import SwiftUI
 
 public struct InspectorView: View {
     @Bindable var vm: StudioViewModel
+    @State private var selectedHSLBand: HSLColorBand = .orange
 
     public init(vm: StudioViewModel) {
         self.vm = vm
@@ -134,29 +135,57 @@ public struct InspectorView: View {
 
     private var toneCurveCard: some View {
         card("Tone Curve") {
-            sliderRow("Shadows Lift", value: binding(\.toneCurve.shadowsLift), range: 0...0.35, defaultVal: 0)
-            sliderRow("Darks", value: binding(\.toneCurve.darks), range: -0.5...0.5, defaultVal: 0)
-            sliderRow("Lights", value: binding(\.toneCurve.lights), range: -0.5...0.5, defaultVal: 0)
-            sliderRow("Highlights", value: binding(\.toneCurve.highlightsLift), range: -0.35...0.35, defaultVal: 0)
+            ToneCurveEditorView(vm: vm)
         }
     }
 
     private var hslCard: some View {
-        card("8-Band HSL (Skin & Sky)") {
-            sliderRow("Orange Hue", value: binding(\.hsl.orange.hue), range: -1...1, defaultVal: 0)
-            sliderRow("Orange Sat", value: binding(\.hsl.orange.saturation), range: -1...1, defaultVal: 0)
-            sliderRow("Orange Lum", value: binding(\.hsl.orange.luminance), range: -1...1, defaultVal: 0)
-            sliderRow("Blue Sat", value: binding(\.hsl.blue.saturation), range: -1...1, defaultVal: 0)
-            sliderRow("Green Sat", value: binding(\.hsl.green.saturation), range: -1...1, defaultVal: 0)
+        card("8-Band HSL Mixer") {
+            HStack(spacing: 6) {
+                ForEach(HSLColorBand.allCases, id: \.self) { band in
+                    let active = band == selectedHSLBand
+                    let current = hslBandValue(band)
+                    let edited = abs(current.hue) > 0.001 || abs(current.saturation) > 0.001 || abs(current.luminance) > 0.001
+                    Button {
+                        selectedHSLBand = band
+                    } label: {
+                        Circle()
+                            .fill(band.swatchColor)
+                            .frame(width: 18, height: 18)
+                            .overlay(Circle().stroke(active ? Color.white : Color.clear, lineWidth: 2))
+                            .overlay(alignment: .bottomTrailing) {
+                                if edited {
+                                    Circle().fill(Color.white).frame(width: 5, height: 5)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .help(band.label)
+                }
+            }
+            HStack {
+                Text(selectedHSLBand.label).font(.caption2.bold())
+                Spacer()
+                Button("Reset Band") { setHSLBand(selectedHSLBand, HSLBand()) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                Button("Reset All") {
+                    var r = vm.activeRecipe
+                    r.hsl = HSLSettings()
+                    vm.updateRecipe(r, label: "Reset HSL", recordHistoryNow: true)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+            sliderRow("Hue", value: hslBinding(\.hue), range: -1...1, defaultVal: 0)
+            sliderRow("Saturation", value: hslBinding(\.saturation), range: -1...1, defaultVal: 0)
+            sliderRow("Luminance", value: hslBinding(\.luminance), range: -1...1, defaultVal: 0)
         }
     }
 
     private var colorGradingCard: some View {
-        card("Color Grading Wheels") {
-            sliderRow("Shad Hue", value: binding(\.colorGrading.shadows.hue), range: 0...360, defaultVal: 0, format: "%.0f°")
-            sliderRow("Shad Sat", value: binding(\.colorGrading.shadows.saturation), range: 0...1, defaultVal: 0)
-            sliderRow("High Hue", value: binding(\.colorGrading.highlights.hue), range: 0...360, defaultVal: 0, format: "%.0f°")
-            sliderRow("High Sat", value: binding(\.colorGrading.highlights.saturation), range: 0...1, defaultVal: 0)
+        card("Color Grading") {
+            ColorGradingCardView(vm: vm)
         }
     }
 
@@ -300,5 +329,74 @@ public struct InspectorView: View {
                 vm.updateRecipe(r)
             }
         )
+    }
+
+    private func hslBandValue(_ band: HSLColorBand) -> HSLBand {
+        switch band {
+        case .red: return vm.activeRecipe.hsl.red
+        case .orange: return vm.activeRecipe.hsl.orange
+        case .yellow: return vm.activeRecipe.hsl.yellow
+        case .green: return vm.activeRecipe.hsl.green
+        case .aqua: return vm.activeRecipe.hsl.aqua
+        case .blue: return vm.activeRecipe.hsl.blue
+        case .purple: return vm.activeRecipe.hsl.purple
+        case .magenta: return vm.activeRecipe.hsl.magenta
+        }
+    }
+
+    private func setHSLBand(_ band: HSLColorBand, _ value: HSLBand) {
+        var r = vm.activeRecipe
+        switch band {
+        case .red: r.hsl.red = value
+        case .orange: r.hsl.orange = value
+        case .yellow: r.hsl.yellow = value
+        case .green: r.hsl.green = value
+        case .aqua: r.hsl.aqua = value
+        case .blue: r.hsl.blue = value
+        case .purple: r.hsl.purple = value
+        case .magenta: r.hsl.magenta = value
+        }
+        vm.updateRecipe(r, label: "HSL \(band.label)")
+    }
+
+    private func hslBinding(_ keyPath: WritableKeyPath<HSLBand, Double>) -> Binding<Double> {
+        Binding(
+            get: { hslBandValue(selectedHSLBand)[keyPath: keyPath] },
+            set: { newVal in
+                var band = hslBandValue(selectedHSLBand)
+                band[keyPath: keyPath] = newVal
+                setHSLBand(selectedHSLBand, band)
+            }
+        )
+    }
+}
+
+private enum HSLColorBand: CaseIterable {
+    case red, orange, yellow, green, aqua, blue, purple, magenta
+
+    var label: String {
+        switch self {
+        case .red: return "Red"
+        case .orange: return "Orange"
+        case .yellow: return "Yellow"
+        case .green: return "Green"
+        case .aqua: return "Aqua"
+        case .blue: return "Blue"
+        case .purple: return "Purple"
+        case .magenta: return "Magenta"
+        }
+    }
+
+    var swatchColor: Color {
+        switch self {
+        case .red: return .red
+        case .orange: return .orange
+        case .yellow: return .yellow
+        case .green: return .green
+        case .aqua: return .cyan
+        case .blue: return .blue
+        case .purple: return .purple
+        case .magenta: return .pink
+        }
     }
 }
