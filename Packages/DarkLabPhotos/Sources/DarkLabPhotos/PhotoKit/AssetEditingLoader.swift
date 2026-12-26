@@ -25,12 +25,13 @@ public enum AssetEditingLoader {
                     cont.resume(throwing: AssetEditingLoadError.failedToRequestInput(msg))
                     return
                 }
-                let (recipe, external) = extractRecipe(from: input.adjustmentData)
+                let (doc, external) = extractDocument(from: input.adjustmentData)
                 cont.resume(returning: LoadedEditingSession(
                     assetId: assetId,
                     displaySizeImageURL: nil,
                     fullSizeImageURL: input.fullSizeImageURL,
-                    recipe: recipe,
+                    recipe: doc.recipe,
+                    document: doc,
                     hasExternalEdits: external,
                     editingInput: input
                 ))
@@ -39,10 +40,15 @@ public enum AssetEditingLoader {
     }
 
     public static func extractRecipe(from adjustmentData: PHAdjustmentData?) -> (EditRecipe, Bool) {
-        guard let data = adjustmentData else { return (.identity, false) }
-        if AdjustmentDataCodec.canHandle(data), let decoded = try? AdjustmentDataCodec.decode(data) {
+        let (doc, external) = extractDocument(from: adjustmentData)
+        return (doc.recipe, external)
+    }
+
+    public static func extractDocument(from adjustmentData: PHAdjustmentData?) -> (AssetEditDocument, Bool) {
+        guard let data = adjustmentData else { return (AssetEditDocument(), false) }
+        if AdjustmentDataCodec.canHandle(data), let decoded = try? AdjustmentDataCodec.decodeDocument(data) {
             return (decoded, false)
         }
-        return (.identity, true)
+        return (AssetEditDocument(), true)
     }
 }

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.3.0 - 2026-12-26
+
+- **Persistent Per-Photo Step-by-Step Edit History & Snapshots:**
+  - Added `AssetEditDocument` (`recipe`, `EditHistoryStack`, `[EditSnapshot]`, `updatedAt`) with backward-compatible `RecipeCodec` decoding for legacy sidecar/PhotoKit payloads.
+  - Added SQLite3 WAL `EditHistoryStore` (`Application Support/DarkLab/edit-history.sqlite`) + automatic per-step `.darklab-edit.json` sidecar saving on every adjustment, undo/redo/jump, snapshot edit, batch edit, photo switch, and app quit, plus full reconciliation & reload on `openAsset`.
+  - Embedded `AssetEditDocument` (auto-trimmed `<= 512 KB`) inside Apple Photos `PHAdjustmentData` on `Save` / `Save All` for iCloud Photos portability.
+  - Added `Auto-saved` status indicator in `ActionHistoryPanelView`.
+- **Non-Destructive Original Protection & Save Options Dialog:**
+  - Original image files are never overwritten. On `Save` / `Cmd+S`, `SaveOptionsSheet` prompts whether to **Update Photo (Non-Destructive)** (reversible Apple Photos / sidecar) or **Save as New Copy** (brand-new Apple Photos asset or `<name>-edited.jpg`), with an optional `"Remember my choice"` setting.
+- **Lightroom / Photomator-Grade Organic Silver-Halide Film Grain:**
+  - Replaced uniform `CIRandomGenerator` noise with a lazy `CIImageProcessorKernel` + Metal `filmGrainKernel` featuring 3 rotated quintic Gaussian octaves, resolution-aware crystal sizing, organic clumping (`roughness`), subtle color-film dye clouds (`chromaticity`), and perceptual sRGB tonal rolloff.
+
 ## 2.2.1 - 2026-12-26
 
 - **Develop Studio UX & Rendering Fixes:**

@@ -82,6 +82,7 @@ public struct LoadedEditingSession: @unchecked Sendable {
     public let displaySizeImageURL: URL?
     public let fullSizeImageURL: URL?
     public let recipe: EditRecipe
+    public let document: AssetEditDocument
     public let hasExternalEdits: Bool
     public let editingInput: AnyObject?
 
@@ -90,6 +91,7 @@ public struct LoadedEditingSession: @unchecked Sendable {
         displaySizeImageURL: URL?,
         fullSizeImageURL: URL?,
         recipe: EditRecipe,
+        document: AssetEditDocument? = nil,
         hasExternalEdits: Bool,
         editingInput: AnyObject? = nil
     ) {
@@ -97,6 +99,7 @@ public struct LoadedEditingSession: @unchecked Sendable {
         self.displaySizeImageURL = displaySizeImageURL
         self.fullSizeImageURL = fullSizeImageURL
         self.recipe = recipe
+        self.document = document ?? AssetEditDocument.fromLegacyRecipe(recipe)
         self.hasExternalEdits = hasExternalEdits
         self.editingInput = editingInput
     }

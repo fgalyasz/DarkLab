@@ -18,7 +18,7 @@ private struct MockPhotoLibrary: PhotoLibraryProviding {
 @MainActor
 final class DarkLabMacTests: XCTestCase {
     func testStudioViewModelDemoShootAutoDevelopAndUndoRedo() async {
-        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
         await vm.bootstrap()
         XCTAssertEqual(vm.assets.count, 6)
         XCTAssertNotNil(vm.activeOriginalCI)
@@ -35,7 +35,7 @@ final class DarkLabMacTests: XCTestCase {
     }
 
     func testCopyPasteToMultipleSelectedAssets() async {
-        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
         await vm.bootstrap()
         vm.selectedAssetIds = Set(vm.assets.prefix(3).map(\.id))
         var custom = EditRecipe.identity
@@ -55,7 +55,7 @@ final class DarkLabMacTests: XCTestCase {
     }
 
     func testRealTimeDevelopSliderUpdatesRenderedPixelsAndRevisionImmediately() async throws {
-        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
         await vm.bootstrap()
         await vm.openAsset(vm.assets[0], enterDevelop: true)
         XCTAssertEqual(vm.workspaceMode, .develop)
@@ -77,7 +77,7 @@ final class DarkLabMacTests: XCTestCase {
     }
 
     func testAIAutoDevelopFromDevelopModeTargetsActivePhotoAfterFilmstripSwitch() async throws {
-        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
         await vm.bootstrap()
         await vm.openAsset(vm.assets[0], enterDevelop: true)
         let photo2 = vm.assets[1]
@@ -93,7 +93,7 @@ final class DarkLabMacTests: XCTestCase {
     }
 
     func testSemanticMaskAdditionResolvesMaskAndChangesPixels() async throws {
-        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
         await vm.bootstrap()
         await vm.openAsset(vm.assets[0], enterDevelop: true)
         let beforeImg = try XCTUnwrap(vm.renderedCI)
@@ -110,7 +110,7 @@ final class DarkLabMacTests: XCTestCase {
     }
 
     func test50ConsecutiveSliderUpdatesCompleteFast() async {
-        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
         await vm.bootstrap()
         await vm.openAsset(vm.assets[0], enterDevelop: true)
         let revStart = vm.renderRevision
@@ -131,7 +131,7 @@ final class DarkLabMacTests: XCTestCase {
     }
 
     func testEnsureThumbnailProducesRetinaResolution() async throws {
-        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
         await vm.bootstrap()
         let first = try XCTUnwrap(vm.assets.first)
         await vm.ensureThumbnail(for: first)
@@ -224,7 +224,7 @@ final class DarkLabMacTests: XCTestCase {
     }
 
     func testZoomPanEyedropperAndGeometryActions() async {
-        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
         await vm.bootstrap()
         await vm.openAsset(vm.assets[0], enterDevelop: true)
 
@@ -250,7 +250,7 @@ final class DarkLabMacTests: XCTestCase {
 
     @MainActor
     func testDevelopInspectorFitsWithin310WidthWithoutClipping() async {
-        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
         await vm.bootstrap()
         vm.addMask(.brush, name: "Brush")
         vm.appendBrushStroke(maskId: vm.activeRecipe.masks[0].id, stroke: MaskBrushStroke(points: [CurvePoint(x: 0.5, y: 0.5)]))
@@ -299,7 +299,7 @@ final class DarkLabMacTests: XCTestCase {
 
     @MainActor
     func testHistoryOriginalFirstSequentialSlidersNeverDroppedAndPortraitFocus() async {
-        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
         await vm.bootstrap()
         await vm.openAsset(vm.assets[0], enterDevelop: true)
 
@@ -338,5 +338,52 @@ final class DarkLabMacTests: XCTestCase {
         let historyHosting = NSHostingView(rootView: ActionHistoryPanelView(vm: vm))
         historyHosting.layoutSubtreeIfNeeded()
         XCTAssertLessThanOrEqual(historyHosting.fittingSize.width, 205.0)
+    }
+
+    @MainActor
+    func testStepByStepHistoryPersistsReloadsAndPreservesOriginalBytesOnSave() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("darklab-persist-vm-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        let dbURL = tmpDir.appendingPathComponent("history.sqlite")
+        let imgURL = tmpDir.appendingPathComponent("photo.png")
+        let ci = CIImage(color: CIColor(red: 0.45, green: 0.50, blue: 0.55, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 64, height: 64))
+        try PrintExporter.export(ci, recipe: .identity, format: .png, to: imgURL)
+        let originalBytesBefore = try Data(contentsOf: imgURL)
+
+        let store1 = try EditHistoryStore(databaseURL: dbURL)
+        let vm1 = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: store1)
+        await vm1.selectSource(.localFolder(tmpDir))
+        await vm1.openAsset(vm1.assets[0], enterDevelop: true)
+
+        var r1 = vm1.activeRecipe
+        r1.tone.exposure = 0.6
+        vm1.updateRecipe(r1, label: "Exposure", recordHistoryNow: true)
+        var r2 = vm1.activeRecipe
+        r2.wb.temp = 6500
+        vm1.updateRecipe(r2, label: "WB Temp", recordHistoryNow: true)
+        vm1.createSnapshot(name: "Look 1")
+        vm1.undo()
+
+        let store2 = try EditHistoryStore(databaseURL: dbURL)
+        let vm2 = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: store2)
+        await vm2.selectSource(.localFolder(tmpDir))
+        await vm2.openAsset(vm2.assets[0], enterDevelop: true)
+
+        XCTAssertEqual(vm2.activeHistoryStack.entries.map(\.label), ["Original", "Exposure", "WB Temp"])
+        XCTAssertEqual(vm2.activeHistoryStack.cursor, 1)
+        XCTAssertEqual(vm2.activeRecipe.tone.exposure, 0.6, accuracy: 0.001)
+        XCTAssertEqual(vm2.snapshotsByAssetId[vm2.assets[0].id]?.first?.name, "Look 1")
+
+        vm2.savePreference = .ask
+        vm2.requestSaveActive()
+        XCTAssertTrue(vm2.showSaveOptionsSheet)
+        vm2.showSaveOptionsSheet = false
+
+        await vm2.saveActive(mode: .saveAsNewCopy)
+        let copyURL = tmpDir.appendingPathComponent("photo-edited.jpg")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copyURL.path))
+        let originalBytesAfter = try Data(contentsOf: imgURL)
+        XCTAssertEqual(originalBytesBefore, originalBytesAfter)
     }
 }

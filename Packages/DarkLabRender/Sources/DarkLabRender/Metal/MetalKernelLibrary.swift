@@ -160,22 +160,40 @@ public final class MetalKernelLibrary: @unchecked Sendable {
     }
 
     static float hash21(float2 p, uint seed) {
-        uint3 q = uint3(uint(p.x), uint(p.y), seed);
-        uint n = q.x * 1597334677u ^ q.y * 3812015801u ^ q.z * 2798796415u;
+        int2 ip = int2(floor(p));
+        uint n = uint(ip.x) * 1597334677u ^ uint(ip.y) * 3812015801u ^ seed * 2798796415u;
         n = (n ^ (n >> 15)) * 2246822519u;
         n = (n ^ (n >> 13)) * 3266489917u;
         return float((n ^ (n >> 16)) & 0x00FFFFFFu) / float(0x01000000u);
     }
 
-    static float smoothNoise(float2 uv, uint seed) {
+    static float quinticNoise(float2 uv, uint seed) {
         float2 i = floor(uv);
         float2 f = fract(uv);
-        f = f * f * (3.0 - 2.0 * f);
+        float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
         float a = hash21(i, seed);
         float b = hash21(i + float2(1.0, 0.0), seed);
         float c = hash21(i + float2(0.0, 1.0), seed);
         float d = hash21(i + float2(1.0, 1.0), seed);
-        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y) - 0.5;
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) - 0.5;
+    }
+
+    static float2 rot2(float2 p, float c, float s) {
+        return float2(p.x * c - p.y * s, p.x * s + p.y * c);
+    }
+
+    static float3 linearToSRGB3(float3 c) {
+        float3 clamped = max(c, 0.0);
+        float3 lo = clamped * 12.92;
+        float3 hi = 1.055 * pow(clamped, float3(1.0 / 2.4)) - 0.055;
+        return select(hi, lo, clamped <= 0.0031308);
+    }
+
+    static float3 srgbToLinear3(float3 c) {
+        float3 clamped = max(c, 0.0);
+        float3 lo = clamped / 12.92;
+        float3 hi = pow((clamped + 0.055) / 1.055, float3(2.4));
+        return select(hi, lo, clamped <= 0.04045);
     }
 
     kernel void filmGrainKernel(
@@ -184,26 +202,37 @@ public final class MetalKernelLibrary: @unchecked Sendable {
         constant FilmGrainParams &p [[buffer(0)]],
         uint2 gid [[thread_position_at_grid]]
     ) {
-        if (gid.x >= outTex.get_width() || gid.y >= outTex.get_height()) return;
+        uint w = outTex.get_width();
+        uint h = outTex.get_height();
+        if (gid.x >= w || gid.y >= h) return;
         float4 px = inTex.read(gid);
-        float scale = mix(1.0, 0.32, clamp(p.size, 0.0, 1.0));
-        float2 uv = float2(gid) * scale;
-        float fine = smoothNoise(uv * 1.4, p.seed);
-        float coarse = smoothNoise(uv * 0.55, p.seed ^ 0x9E3779B9u);
-        float mono = mix(fine, coarse, clamp(p.roughness, 0.0, 1.0));
-        float lum = clamp(dot(px.rgb, float3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-        float wShad = (1.0 - smoothstep(0.0, 0.45, lum)) * p.shadowWeight;
-        float wMid = (1.0 - abs(lum - 0.5) * 2.0) * p.midtoneWeight;
-        float wHigh = smoothstep(0.55, 1.0, lum) * p.highlightWeight;
-        float env = max(wShad + max(wMid, 0.0) + wHigh, 0.05);
-        float3 chromaNoise = float3(
-            smoothNoise(uv * 1.2, p.seed + 11u),
-            smoothNoise(uv * 1.2, p.seed + 23u),
-            smoothNoise(uv * 1.2, p.seed + 37u)
+        float resScale = max(min(float(w), float(h)), 512.0) / 1440.0;
+        float grainPeriod = mix(0.85, 3.6, clamp(p.size, 0.0, 1.0)) * resScale;
+        float2 seedOff = float2(float(p.seed % 997u) * 13.7, float((p.seed / 997u) % 997u) * 17.3);
+        float2 uv = (float2(gid) + seedOff) / max(grainPeriod, 0.45);
+        float n1 = quinticNoise(uv * 1.35, p.seed);
+        float n2 = quinticNoise(rot2(uv, 0.7986, 0.6018) * 0.92, p.seed ^ 0x9E3779B9u);
+        float n3 = quinticNoise(rot2(uv, 0.2924, 0.9563) * 0.46, p.seed ^ 0x517CC1B7u);
+        float clumpMod = mix(1.0, 0.55 + 1.25 * (n3 + 0.5), clamp(p.roughness, 0.0, 1.0));
+        float mono = (n1 * 0.54 + n2 * 0.34 + n3 * 0.22) * clumpMod;
+        float3 srgb = linearToSRGB3(px.rgb);
+        float lum = clamp(dot(srgb, float3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+        float wShad = max(0.0, 1.0 - lum * 2.5) * p.shadowWeight;
+        float wHigh = max(0.0, (lum - 0.6) * 2.5) * p.highlightWeight;
+        float wMid = max(0.0, 1.0 - max(0.0, 1.0 - lum * 2.5) - max(0.0, (lum - 0.6) * 2.5)) * p.midtoneWeight;
+        float rolloff = smoothstep(0.0, 0.04, lum) * (1.0 - smoothstep(0.95, 1.0, lum));
+        float env = clamp((wShad + wMid + wHigh) * rolloff, 0.02, 1.25);
+        float2 dyeUV = rot2(uv, 0.8660, 0.5000) * 0.75;
+        float3 dye = float3(
+            quinticNoise(dyeUV, p.seed + 11u),
+            quinticNoise(dyeUV, p.seed + 23u),
+            quinticNoise(dyeUV, p.seed + 37u)
         );
-        float3 grain = mix(float3(mono), chromaNoise, clamp(p.chromaticity, 0.0, 1.0));
-        float3 outRgb = max(px.rgb + grain * p.amount * 0.16 * env, 0.0);
-        outTex.write(float4(outRgb, px.a), gid);
+        float3 grain = mix(float3(mono), float3(mono) * 0.65 + dye * 0.55, clamp(p.chromaticity, 0.0, 1.0));
+        float strength = p.amount * (0.28 + 0.16 * p.roughness) * env;
+        float3 grainedSRGB = clamp(srgb + grain * strength, 0.0, 1.0);
+        float3 outRgb = mix(srgbToLinear3(grainedSRGB), px.rgb, step(1.001, max(px.r, max(px.g, px.b))));
+        outTex.write(float4(max(outRgb, 0.0), px.a), gid);
     }
     """
 }

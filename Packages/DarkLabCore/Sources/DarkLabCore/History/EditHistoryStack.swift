@@ -1,24 +1,47 @@
 import Foundation
 
-public struct HistoryEntry: Equatable, Sendable, Identifiable {
+public struct HistoryEntry: Codable, Equatable, Sendable, Identifiable {
     public let id: UUID
     public let label: String
     public let recipe: EditRecipe
+    public let timestamp: Date
 
-    public init(id: UUID = UUID(), label: String, recipe: EditRecipe) {
+    public init(id: UUID = UUID(), label: String, recipe: EditRecipe, timestamp: Date = Date()) {
         self.id = id
         self.label = label
         self.recipe = recipe
+        self.timestamp = timestamp
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        label = try c.decode(String.self, forKey: .label)
+        recipe = try c.decode(EditRecipe.self, forKey: .recipe)
+        timestamp = try c.decodeIfPresent(Date.self, forKey: .timestamp) ?? Date()
     }
 }
 
-public struct EditHistoryStack: Equatable, Sendable {
+public struct EditHistoryStack: Codable, Equatable, Sendable {
     public private(set) var entries: [HistoryEntry]
     public private(set) var cursor: Int
 
     public init(initial: EditRecipe = .identity, label: String = "Original") {
         self.entries = [HistoryEntry(label: label, recipe: initial)]
         self.cursor = 0
+    }
+
+    public init(entries: [HistoryEntry], cursor: Int) {
+        let safeEntries = entries.isEmpty ? [HistoryEntry(label: "Original", recipe: .identity)] : entries
+        self.entries = safeEntries
+        self.cursor = min(max(cursor, 0), safeEntries.count - 1)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedEntries = try c.decodeIfPresent([HistoryEntry].self, forKey: .entries) ?? []
+        let decodedCursor = try c.decodeIfPresent(Int.self, forKey: .cursor) ?? 0
+        self.init(entries: decodedEntries, cursor: decodedCursor)
     }
 
     public var current: EditRecipe { entries[cursor].recipe }
@@ -50,5 +73,25 @@ public struct EditHistoryStack: Equatable, Sendable {
         guard entries.indices.contains(index) else { return nil }
         cursor = index
         return current
+    }
+
+    public func trimmed(maxEntries: Int) -> EditHistoryStack {
+        let limit = max(maxEntries, 2)
+        guard entries.count > limit else { return self }
+        let tailCount = limit - 1
+        let tailStart = entries.count - tailCount
+        var kept = [entries[0]]
+        kept.append(contentsOf: entries[tailStart...])
+        let newCursor: Int
+        if cursor == 0 {
+            newCursor = 0
+        } else if cursor >= tailStart {
+            newCursor = 1 + (cursor - tailStart)
+        } else {
+            kept.insert(entries[cursor], at: 1)
+            if kept.count > limit { kept.remove(at: 2) }
+            newCursor = 1
+        }
+        return EditHistoryStack(entries: kept, cursor: newCursor)
     }
 }

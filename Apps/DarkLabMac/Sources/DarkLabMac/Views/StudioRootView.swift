@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 public struct StudioRootView: View {
@@ -75,7 +76,7 @@ public struct StudioRootView: View {
                     Label("Save All", systemImage: "square.and.arrow.down.on.square")
                 }
                 .disabled(vm.modifiedAssetIds.isEmpty)
-                Button { Task { await vm.saveActive() } } label: {
+                Button { vm.requestSaveActive() } label: {
                     Label("Save", systemImage: "square.and.arrow.down")
                 }
                 .buttonStyle(.borderedProminent)
@@ -90,7 +91,14 @@ public struct StudioRootView: View {
         .sheet(isPresented: $vm.showSelectivePasteSheet) { SelectivePasteSheet(vm: vm) }
         .sheet(isPresented: $vm.showBatchSaveSheet) { BatchSaveSheet(vm: vm) }
         .sheet(isPresented: $vm.showModelPacksSheet) { ModelPacksSheet() }
+        .sheet(isPresented: $vm.showSaveOptionsSheet) { SaveOptionsSheet(vm: vm) }
         .sheet(isPresented: $updateVM.showUpdateSheet) { UpdateSheet(updateVM: updateVM) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in
+            vm.flushPendingHistory()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            vm.flushPendingHistory()
+        }
         .task {
             await vm.bootstrap()
             await updateVM.checkOnStartup()

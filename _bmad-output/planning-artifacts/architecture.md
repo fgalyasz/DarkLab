@@ -86,3 +86,6 @@ Default `.iPhoneApplePhotos` mode saves full-res assets directly on-device via `
 
 ### ADR-219 — User Presets, History/Snapshots, Batch Save & Photos Extension
 `UserPresetStore` persists JSON presets in `Application Support/DarkLab/presets.json` with live `RecipeSync.blend` (`0–100%`). `BatchSaveSheet` drives `BatchSaveCoordinator` + `SidecarRecipeStore`. `ModelPacksSheet` wraps `ModelPackManager`, and `DarkLabPhotosExtension` implements `PHContentEditingController` (`FR-409..FR-414`).
+
+### ADR-220 — Two-Tier Persistent Edit History & Non-Destructive Save Modes
+`AssetEditDocument` wraps `(recipe, EditHistoryStack, [EditSnapshot], updatedAt)` with backward-compatible `RecipeCodec.decodeDocument` fallback for legacy `EditRecipe` JSON. `EditHistoryStore` (SQLite3 WAL in `Application Support/DarkLab/edit-history.sqlite`) auto-saves every committed step locally in `< 5 ms`, while `SidecarRecipeStore` and `AdjustmentDataCodec` (`<= 512 KB` trimmed) embed the full document alongside non-destructive originals. `SaveOptionsSheet` lets users choose `SaveExecutionMode.updateNonDestructive` vs `.saveAsNewCopy` without ever overwriting original image bytes (`FR-420..FR-425`).

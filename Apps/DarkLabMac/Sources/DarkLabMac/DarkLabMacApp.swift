@@ -143,6 +143,8 @@ struct DarkLabMacApp: App {
                 Button("Zoom 100%") { vm.zoom100() }
                     .keyboardShortcut("1", modifiers: .command)
                     .disabled(vm.workspaceMode != .develop)
+                Divider()
+                Button("Reset Save Prompt Preference") { vm.savePreference = .ask }
             }
             CommandMenu("Tether") {
                 Button("Shutter") { tetherVM.triggerCapture() }
@@ -172,7 +174,7 @@ struct DarkLabMacApp: App {
             }
             CommandGroup(after: .saveItem) {
                 Button("Save Back to Apple Photos / Sidecar") {
-                    Task { await vm.saveActive() }
+                    vm.requestSaveActive()
                 }.keyboardShortcut("s", modifiers: .command)
             }
         }
