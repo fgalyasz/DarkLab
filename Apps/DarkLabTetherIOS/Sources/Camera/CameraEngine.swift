@@ -76,11 +76,13 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
                 try dev.lockForConfiguration()
                 if let fp = cmd.focusPoint, dev.isFocusPointOfInterestSupported {
                     dev.focusPointOfInterest = fp.cgPoint
-                    dev.focusMode = cmd.lockAF ? .locked : .autoFocus
+                    let targetFocus: AVCaptureDevice.FocusMode = cmd.lockAF ? .locked : .autoFocus
+                    if dev.isFocusModeSupported(targetFocus) { dev.focusMode = targetFocus }
                 }
                 if let ep = cmd.exposurePoint, dev.isExposurePointOfInterestSupported {
                     dev.exposurePointOfInterest = ep.cgPoint
-                    dev.exposureMode = cmd.lockAE ? .locked : .continuousAutoExposure
+                    let targetExp: AVCaptureDevice.ExposureMode = cmd.lockAE ? .locked : .continuousAutoExposure
+                    if dev.isExposureModeSupported(targetExp) { dev.exposureMode = targetExp }
                 }
                 if let lensPos = cmd.manualLensPosition, dev.isLockingFocusWithCustomLensPositionSupported {
                     dev.setFocusModeLocked(lensPosition: Float(lensPos))
@@ -147,6 +149,12 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
             photoOutput.maxPhotoDimensions = maxDims
         }
         if currentSettings.portrait.isEnabled {
+            if let dev = activeDevice, dev.activeDepthDataFormat == nil,
+               let depthFmt = dev.activeFormat.supportedDepthDataFormats.first {
+                try? dev.lockForConfiguration()
+                dev.activeDepthDataFormat = depthFmt
+                dev.unlockForConfiguration()
+            }
             photoOutput.isAppleProRAWEnabled = false
             photoOutput.isDepthDataDeliveryEnabled = photoOutput.isDepthDataDeliverySupported
             photoOutput.isPortraitEffectsMatteDeliveryEnabled = photoOutput.isPortraitEffectsMatteDeliverySupported
@@ -209,7 +217,7 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
     }
 
     private func applyExposure(_ settings: CameraSettings, on dev: AVCaptureDevice) {
-        if settings.exposureMode == .program {
+        if settings.exposureMode == .program || !dev.isExposureModeSupported(.custom) {
             if dev.isExposureModeSupported(.continuousAutoExposure) {
                 dev.exposureMode = .continuousAutoExposure
             }
@@ -228,7 +236,9 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
             meteredISO: Double(dev.iso),
             capabilities: capabilities
         )
-        let dur = CMTime(seconds: solution.durationSeconds, preferredTimescale: 1_000_000_000)
+        let rawDur = CMTime(seconds: solution.durationSeconds, preferredTimescale: 1_000_000_000)
+        let durRange = CMTimeRange(start: dev.activeFormat.minExposureDuration, end: dev.activeFormat.maxExposureDuration)
+        let dur = CMTimeClampToRange(rawDur, range: durRange)
         let iso = Float(min(max(solution.iso, Double(dev.activeFormat.minISO)), Double(dev.activeFormat.maxISO)))
         dev.setExposureModeCustom(duration: dur, iso: iso)
     }
@@ -240,6 +250,8 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
             }
             return
         }
+        guard dev.isWhiteBalanceModeSupported(.locked),
+              dev.isLockingWhiteBalanceWithCustomDeviceGainsSupported else { return }
         let (kelvin, tint) = whiteBalanceTempTint(for: settings)
         let rawGains = dev.deviceWhiteBalanceGains(for: AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: Float(kelvin), tint: Float(tint)))
         let maxGain = dev.maxWhiteBalanceGain
@@ -248,9 +260,7 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
             greenGain: min(max(rawGains.greenGain, 1.0), maxGain),
             blueGain: min(max(rawGains.blueGain, 1.0), maxGain)
         )
-        if dev.isWhiteBalanceModeSupported(.locked) {
-            dev.setWhiteBalanceModeLocked(with: clamped)
-        }
+        dev.setWhiteBalanceModeLocked(with: clamped)
     }
 
     private func whiteBalanceTempTint(for settings: CameraSettings) -> (Int, Int) {
