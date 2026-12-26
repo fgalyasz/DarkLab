@@ -31,7 +31,12 @@ public struct TetherPairingSheet: View {
                     Text("PIN: \(tetherVM.pairingToken.pin6)")
                         .font(.headline.monospaced())
                         .foregroundStyle(Color(red: 0.83, green: 0.64, blue: 0.35))
-                    Text("Scan QR or enter PIN in DarkLab Tether iOS")
+                    if let ip = tetherVM.pairingToken.ipAddress, let port = tetherVM.pairingToken.port {
+                        Text("\(ip):\(port)")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("Scan QR with iPhone Camera or DarkLab Tether iOS")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

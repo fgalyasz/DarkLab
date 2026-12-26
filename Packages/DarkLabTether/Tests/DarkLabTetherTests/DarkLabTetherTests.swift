@@ -160,9 +160,17 @@ struct DarkLabTetherTests {
         let parsed = PairingToken.parse(qrString: token.qrPayload)
         #expect(parsed?.hostId == "mac-studio-1")
         #expect(parsed?.pin6 == "042918")
+        #expect(parsed?.ipAddress == nil)
+        #expect(parsed?.port == nil)
         #expect(token.matches(candidatePIN: "042918"))
         #expect(!token.matches(candidatePIN: "042919"))
         #expect(PairingToken.parse(qrString: "https://example.com") == nil)
+
+        let direct = PairingToken(hostId: "mac-2", pin6: "734717", ipAddress: "192.168.100.75", port: 51234)
+        let parsedDirect = PairingToken.parse(qrString: direct.qrPayload)
+        #expect(parsedDirect?.ipAddress == "192.168.100.75")
+        #expect(parsedDirect?.port == 51234)
+        #expect(parsedDirect?.pin6 == "734717")
     }
 
     @Test("TetherSessionStateMachine transitions cleanly across lifecycle")

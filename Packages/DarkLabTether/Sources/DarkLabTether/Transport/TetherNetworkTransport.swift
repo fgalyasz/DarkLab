@@ -1,8 +1,43 @@
+import Darwin
 import Foundation
 import Network
 
 public enum TetherTransportConstants {
     public static let bonjourServiceType = "_darklab-tether._tcp"
+}
+
+public enum LocalIPv4Resolver {
+    public static func primaryLANAddress() -> String? {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
+        defer { freeifaddrs(first) }
+        var lanCandidate: String?
+        var linkLocalCandidate: String?
+        var ptr: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = ptr {
+            if let addr = current.pointee.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET) {
+                let name = String(cString: current.pointee.ifa_name)
+                if name != "lo0", let ip = ipv4String(from: addr) {
+                    if ip.hasPrefix("192.168.") || ip.hasPrefix("10.") || ip.hasPrefix("172.") {
+                        if name == "en0" { return ip }
+                        lanCandidate = lanCandidate ?? ip
+                    } else if ip.hasPrefix("169.254.") {
+                        linkLocalCandidate = linkLocalCandidate ?? ip
+                    }
+                }
+            }
+            ptr = current.pointee.ifa_next
+        }
+        return lanCandidate ?? linkLocalCandidate
+    }
+
+    private static func ipv4String(from addr: UnsafeMutablePointer<sockaddr>) -> String? {
+        var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+        let res = getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
+        guard res == 0 else { return nil }
+        let bytes = host.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }
+        return String(decoding: bytes, as: UTF8.self)
+    }
 }
 
 public struct TetherPeerEndpoint: Sendable, Equatable, Identifiable {
@@ -71,6 +106,14 @@ public final class TetherConnectionChannel: @unchecked Sendable {
         conn.start(queue: queue)
     }
 
+    public func connect(host: String, port: UInt16) {
+        guard let nwPort = NWEndpoint.Port(rawValue: port) else {
+            onStateChanged?(false, "Invalid port \(port)")
+            return
+        }
+        connect(to: .hostPort(host: NWEndpoint.Host(host), port: nwPort))
+    }
+
     public func adopt(_ existing: NWConnection) {
         disconnect()
         attach(existing)
@@ -135,21 +178,50 @@ public final class TetherServer: @unchecked Sendable {
     private var listener: NWListener?
     public let channel = TetherConnectionChannel()
     public var onClientConnected: (@Sendable () -> Void)?
+    public var onListenerStateChanged: (@Sendable (String, UInt16?) -> Void)?
 
     public init() {}
 
     public func start(serviceName: String) throws {
+        try startListener(serviceName: serviceName)
+    }
+
+    public func startDirectTCPOnly() throws {
+        try startListener(serviceName: nil)
+    }
+
+    private func startListener(serviceName: String?) throws {
         stop()
         let params = NWParameters.tcp
         params.includePeerToPeer = true
         let newListener = try NWListener(using: params)
-        newListener.service = NWListener.Service(name: serviceName, type: TetherTransportConstants.bonjourServiceType)
+        if let serviceName {
+            newListener.service = NWListener.Service(name: serviceName, type: TetherTransportConstants.bonjourServiceType)
+        }
+        newListener.stateUpdateHandler = { [weak self] state in
+            self?.emitListenerState(state, port: newListener.port?.rawValue)
+        }
         newListener.newConnectionHandler = { [weak self] conn in
             self?.channel.adopt(conn)
             self?.onClientConnected?()
         }
         newListener.start(queue: queue)
         listener = newListener
+    }
+
+    private func emitListenerState(_ state: NWListener.State, port: UInt16?) {
+        switch state {
+        case .ready:
+            onListenerStateChanged?("Ready", port)
+        case .waiting(let error):
+            onListenerStateChanged?("Waiting: \(error.localizedDescription)", port)
+        case .failed(let error):
+            onListenerStateChanged?("Failed: \(error.localizedDescription)", port)
+        case .cancelled:
+            onListenerStateChanged?("Stopped", nil)
+        default:
+            break
+        }
     }
 
     public func stop() {

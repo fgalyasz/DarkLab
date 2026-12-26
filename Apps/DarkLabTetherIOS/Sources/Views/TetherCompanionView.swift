@@ -27,16 +27,16 @@ public struct TetherCompanionView: View {
                 normalCompanionUI
             }
         }
-        .sheet(isPresented: $model.showQRScanner) {
+        .sheet(isPresented: $model.showQRScanner, onDismiss: { model.endQRScan() }) {
             QRScannerView { code in
+                model.endQRScan()
                 model.applyQRCode(code)
-                model.showQRScanner = false
             }
         }
     }
 
     private var normalCompanionUI: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             HStack {
                 Circle()
                     .fill(model.isConnected ? Color.green : Color.orange)
@@ -83,16 +83,35 @@ public struct TetherCompanionView: View {
             .padding(16)
             .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
 
-            HStack(spacing: 12) {
-                Button {
-                    model.showQRScanner = true
-                } label: {
-                    Label("Scan Mac QR", systemImage: "qrcode.viewfinder")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Color(red: 0.83, green: 0.64, blue: 0.35))
+            Button {
+                model.beginQRScan()
+            } label: {
+                Label("Scan Mac QR", systemImage: "qrcode.viewfinder")
+                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(.borderedProminent)
+            .tint(Color(red: 0.83, green: 0.64, blue: 0.35))
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Direct Connect (if Bonjour is blocked)").font(.caption.bold()).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    TextField("Mac IP", text: $model.manualHost)
+                        .textFieldStyle(.roundedBorder)
+                        .keyboardType(.numbersAndPunctuation)
+                    TextField("Port", text: $model.manualPort)
+                        .textFieldStyle(.roundedBorder)
+                        .keyboardType(.numberPad)
+                        .frame(width: 72)
+                    TextField("PIN", text: $model.enteredPIN)
+                        .textFieldStyle(.roundedBorder)
+                        .keyboardType(.numberPad)
+                        .frame(width: 78)
+                    Button("Go") { model.connectManually() }
+                        .buttonStyle(.bordered)
+                }
+            }
+            .padding(12)
+            .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
 
             Spacer()
 
