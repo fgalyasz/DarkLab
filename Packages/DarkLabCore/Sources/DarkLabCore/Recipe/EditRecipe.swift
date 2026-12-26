@@ -588,6 +588,33 @@ public struct PrintIntentSettings: Codable, Equatable, Sendable {
     }
 }
 
+public struct PortraitDepthSettings: Codable, Equatable, Sendable {
+    public var isEnabled: Bool
+    public var aperture: Double
+    public var focusPointX: Double
+    public var focusPointY: Double
+
+    public init(
+        isEnabled: Bool = false,
+        aperture: Double = 2.8,
+        focusPointX: Double = 0.5,
+        focusPointY: Double = 0.5
+    ) {
+        self.isEnabled = isEnabled
+        self.aperture = aperture
+        self.focusPointX = focusPointX
+        self.focusPointY = focusPointY
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? false
+        aperture = try c.decodeIfPresent(Double.self, forKey: .aperture) ?? 2.8
+        focusPointX = try c.decodeIfPresent(Double.self, forKey: .focusPointX) ?? 0.5
+        focusPointY = try c.decodeIfPresent(Double.self, forKey: .focusPointY) ?? 0.5
+    }
+}
+
 public struct EditRecipe: Codable, Equatable, Sendable {
     public var version: String
     public var wb: WhiteBalanceSettings
@@ -602,6 +629,7 @@ public struct EditRecipe: Codable, Equatable, Sendable {
     public var vignette: VignetteSettings
     public var filmGrain: FilmGrainSettings
     public var printIntent: PrintIntentSettings
+    public var portraitDepth: PortraitDepthSettings
 
     public static let identity = EditRecipe()
 
@@ -618,7 +646,8 @@ public struct EditRecipe: Codable, Equatable, Sendable {
         masks: [LocalMask] = [],
         vignette: VignetteSettings = VignetteSettings(),
         filmGrain: FilmGrainSettings = FilmGrainSettings(),
-        printIntent: PrintIntentSettings = PrintIntentSettings()
+        printIntent: PrintIntentSettings = PrintIntentSettings(),
+        portraitDepth: PortraitDepthSettings = PortraitDepthSettings()
     ) {
         self.version = version
         self.wb = wb
@@ -633,6 +662,7 @@ public struct EditRecipe: Codable, Equatable, Sendable {
         self.vignette = vignette
         self.filmGrain = filmGrain
         self.printIntent = printIntent
+        self.portraitDepth = portraitDepth
     }
 
     public init(from decoder: Decoder) throws {
@@ -650,5 +680,6 @@ public struct EditRecipe: Codable, Equatable, Sendable {
         vignette = try c.decodeIfPresent(VignetteSettings.self, forKey: .vignette) ?? VignetteSettings()
         filmGrain = try c.decodeIfPresent(FilmGrainSettings.self, forKey: .filmGrain) ?? FilmGrainSettings()
         printIntent = try c.decodeIfPresent(PrintIntentSettings.self, forKey: .printIntent) ?? PrintIntentSettings()
+        portraitDepth = try c.decodeIfPresent(PortraitDepthSettings.self, forKey: .portraitDepth) ?? PortraitDepthSettings()
     }
 }

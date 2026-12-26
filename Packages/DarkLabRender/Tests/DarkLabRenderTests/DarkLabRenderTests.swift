@@ -232,4 +232,13 @@ final class DarkLabRenderTests: XCTestCase {
         let nrOut = RenderPipeline.render(colorPatch, recipe: nrRecipe)
         XCTAssertEqual(nrOut.extent.size, colorPatch.extent.size)
     }
+
+    func testPortraitDepthStageBlurAndDisabledPassthrough() throws {
+        let input = sampleImage(width: 64, height: 64, r: 0.5, g: 0.4, b: 0.3)
+        let disabled = PortraitDepthStage.apply(input, depthDisparity: nil, settings: PortraitDepthSettings(isEnabled: false))
+        XCTAssertEqual(disabled.extent.size, input.extent.size)
+
+        let enabled = PortraitDepthStage.apply(input, depthDisparity: nil, settings: PortraitDepthSettings(isEnabled: true, aperture: 1.8))
+        XCTAssertEqual(enabled.extent.size, input.extent.size)
+    }
 }

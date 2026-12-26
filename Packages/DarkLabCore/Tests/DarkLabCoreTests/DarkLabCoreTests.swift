@@ -309,4 +309,11 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertEqual(half.hsl.orange.saturation, 0.3, accuracy: 0.001)
         XCTAssertEqual(half.colorGrading.shadows.saturation, 0.2, accuracy: 0.001)
     }
+
+    func testPortraitDepthBackwardCompatibleDecode() throws {
+        let legacyJSON = #"{"version":"2.0"}"#
+        let decoded = try JSONDecoder().decode(EditRecipe.self, from: Data(legacyJSON.utf8))
+        XCTAssertFalse(decoded.portraitDepth.isEnabled)
+        XCTAssertEqual(decoded.portraitDepth.aperture, 2.8, accuracy: 0.001)
+    }
 }

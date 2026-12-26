@@ -17,6 +17,7 @@ public struct InspectorView: View {
                 aiQuickCard
                 presetsCard
                 geometryCard
+                portraitDepthCard
                 whiteBalanceCard
                 basicToneCard
                 presenceCard
@@ -97,6 +98,33 @@ public struct InspectorView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+        }
+    }
+
+    private var portraitDepthCard: some View {
+        card("Portrait Depth") {
+            HStack {
+                Toggle("Enable Depth Blur", isOn: Binding(
+                    get: { vm.activeRecipe.portraitDepth.isEnabled },
+                    set: { on in
+                        var r = vm.activeRecipe
+                        r.portraitDepth.isEnabled = on
+                        vm.updateRecipe(r, label: "Portrait Depth", recordHistoryNow: true)
+                    }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                Spacer()
+                Text(String(format: "f/%.1f", vm.activeRecipe.portraitDepth.aperture))
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+            }
+            if vm.activeRecipe.portraitDepth.isEnabled {
+                sliderRow("Aperture (f-stop)", value: binding(\.portraitDepth.aperture), range: 1.4...16.0, defaultVal: 2.8, format: "f/%.1f")
+                Text(vm.activeDepthDisparityCI != nil ? "Using embedded iPhone depth map" : "Using synthetic optical falloff")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 

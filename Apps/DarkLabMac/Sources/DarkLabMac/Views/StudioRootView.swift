@@ -74,6 +74,7 @@ public struct StudioRootView: View {
         .sheet(isPresented: $vm.showPrintExportSheet) { PrintExportSheet(vm: vm) }
         .sheet(isPresented: $vm.showSelectivePasteSheet) { SelectivePasteSheet(vm: vm) }
         .sheet(isPresented: $vm.showBatchSaveSheet) { BatchSaveSheet(vm: vm) }
+        .sheet(isPresented: $vm.showModelPacksSheet) { ModelPacksSheet() }
         .sheet(isPresented: $updateVM.showUpdateSheet) { UpdateSheet(updateVM: updateVM) }
         .task {
             await vm.bootstrap()
