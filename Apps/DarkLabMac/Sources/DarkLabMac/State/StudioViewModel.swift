@@ -76,6 +76,17 @@ public final class StudioViewModel {
     public var showStyleMatchSheet = false
     public var showBatchCropSheet = false
     public var showPrintExportSheet = false
+    public var showSelectivePasteSheet = false
+    public var showBatchSaveSheet = false
+
+    public var userPresets: [UserPreset] = []
+    public var activePresetId: UUID?
+    public var presetBaseRecipe: EditRecipe?
+    public var presetAmount: Double = 1.0
+    public var batchSaveProgress: BatchSaveProgress?
+    public var batchSaveSummary: BatchSaveSummary?
+
+    private let presetStore: UserPresetStore
 
     private var activeSession: LoadedEditingSession?
     private let photoRepo: PhotoLibraryProviding
@@ -83,8 +94,12 @@ public final class StudioViewModel {
     private var histogramTask: Task<Void, Never>?
     private var historyDebounceTask: Task<Void, Never>?
 
-    public init(photoRepo: PhotoLibraryProviding = PhotoLibraryRepository.shared) {
+    public init(
+        photoRepo: PhotoLibraryProviding = PhotoLibraryRepository.shared,
+        presetStore: UserPresetStore = UserPresetStore()
+    ) {
         self.photoRepo = photoRepo
+        self.presetStore = presetStore
         self.localFolders = BookmarkStore.restoreFolders()
     }
 
@@ -115,7 +130,12 @@ public final class StudioViewModel {
         return list
     }
 
+    public var modifiedAssetIds: [String] {
+        assets.filter { (recipesByAssetId[$0.id] ?? .identity) != .identity }.map(\.id)
+    }
+
     public func bootstrap() async {
+        loadUserPresets()
         permissionState = photoRepo.authorizationState()
         if permissionState == .authorized || permissionState == .limited {
             collections = await photoRepo.fetchCollections()
@@ -503,6 +523,134 @@ public final class StudioViewModel {
         }
         reRenderActive()
         statusBanner = "Pasted adjustments to \(selectedAssets.count) photo(s)"
+    }
+
+    public func pasteSelectedGroups(_ groups: Set<RecipeGroup>) {
+        guard let clip = clipboardRecipe, !groups.isEmpty else { return }
+        for asset in selectedAssets {
+            let current = recipesByAssetId[asset.id] ?? .identity
+            let updated = RecipeSync.apply(groups: groups, from: clip, to: current)
+            recipesByAssetId[asset.id] = updated
+            var stack = historyByAssetId[asset.id] ?? EditHistoryStack()
+            stack.push(updated, label: "Selective Paste")
+            historyByAssetId[asset.id] = stack
+        }
+        reRenderActive()
+        statusBanner = "Pasted \(groups.count) group(s) to \(selectedAssets.count) photo(s)"
+    }
+
+    public func loadUserPresets() {
+        userPresets = UserPresetStore.builtInPresets + presetStore.loadUserPresets()
+    }
+
+    public func saveCurrentAsPreset(name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let preset = UserPreset(name: trimmed, category: "Custom", isBuiltIn: false, recipe: activeRecipe)
+        userPresets.append(preset)
+        try? presetStore.saveUserPresets(userPresets)
+        activePresetId = preset.id
+        presetBaseRecipe = activeRecipe
+        presetAmount = 1.0
+        statusBanner = "Saved preset '\(trimmed)'"
+    }
+
+    public func deletePreset(id: UUID) {
+        userPresets.removeAll { $0.id == id && !$0.isBuiltIn }
+        try? presetStore.saveUserPresets(userPresets)
+        if activePresetId == id { activePresetId = nil }
+    }
+
+    public func applyPreset(_ preset: UserPreset) {
+        activePresetId = preset.id
+        presetBaseRecipe = activeRecipe
+        presetAmount = 1.0
+        updateRecipe(preset.recipe, label: "Preset: \(preset.name)", recordHistoryNow: true)
+    }
+
+    public func updatePresetAmount(_ amount: Double) {
+        let clamped = min(max(amount, 0), 1)
+        presetAmount = clamped
+        guard let id = activePresetId,
+              let preset = userPresets.first(where: { $0.id == id }) else { return }
+        let base = presetBaseRecipe ?? .identity
+        let blended = RecipeSync.blend(from: base, to: preset.recipe, amount: clamped)
+        updateRecipe(blended, label: "Preset \(Int(clamped * 100))%", recordHistoryNow: false)
+    }
+
+    public func jumpToHistory(index: Int) {
+        guard let id = activeAssetId, var stack = historyByAssetId[id],
+              let recipe = stack.jump(to: index) else { return }
+        historyByAssetId[id] = stack
+        recipesByAssetId[id] = recipe
+        resolveMasksIfNeeded(for: id)
+        reRenderActive()
+    }
+
+    public func createSnapshot(name: String) {
+        guard let id = activeAssetId else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let snapName = trimmed.isEmpty ? "Snapshot \((snapshotsByAssetId[id]?.count ?? 0) + 1)" : trimmed
+        let snap = EditSnapshot(name: snapName, recipe: activeRecipe)
+        var list = snapshotsByAssetId[id] ?? []
+        list.append(snap)
+        snapshotsByAssetId[id] = list
+        statusBanner = "Created snapshot '\(snapName)'"
+    }
+
+    public func restoreSnapshot(_ snapshot: EditSnapshot) {
+        updateRecipe(snapshot.recipe, label: "Snapshot: \(snapshot.name)", recordHistoryNow: true)
+    }
+
+    public func deleteSnapshot(id snapId: UUID) {
+        guard let id = activeAssetId else { return }
+        snapshotsByAssetId[id]?.removeAll { $0.id == snapId }
+    }
+
+    public func saveAllModified() async {
+        let targets = assets.filter { (recipesByAssetId[$0.id] ?? .identity) != .identity }
+        guard !targets.isEmpty else {
+            batchSaveSummary = BatchSaveSummary(succeededIds: [], failedIds: [:])
+            statusBanner = "No modified photos to save."
+            return
+        }
+        showBatchSaveSheet = true
+        batchSaveSummary = nil
+        batchSaveProgress = BatchSaveProgress(completed: 0, total: targets.count)
+        let summary = await executeBatchSave(targets: targets)
+        batchSaveSummary = summary
+        statusBanner = "Batch saved \(summary.succeededIds.count)/\(targets.count) photo(s)"
+    }
+
+    private func executeBatchSave(targets: [PhotoAssetItem]) async -> BatchSaveSummary {
+        var succeeded: [String] = []
+        var failed: [String: String] = [:]
+        var photoItems: [BatchSaveItem] = []
+        for (idx, asset) in targets.enumerated() {
+            let recipe = recipesByAssetId[asset.id] ?? .identity
+            if let url = asset.localURL {
+                do {
+                    try SidecarRecipeStore.save(recipe, for: url)
+                    succeeded.append(asset.id)
+                } catch {
+                    failed[asset.id] = error.localizedDescription
+                }
+            } else if let session = try? await AssetEditingLoader.loadEditingSession(for: asset.id),
+                      let fullURL = session.fullSizeImageURL,
+                      let orig = CIImage(contentsOf: fullURL, options: [.applyOrientationProperty: true]),
+                      let jpeg = try? PrintExporter.renderData(orig, recipe: recipe, format: .jpeg, quality: 0.94) {
+                photoItems.append(BatchSaveItem(session: session, renderedData: jpeg, recipe: recipe))
+            } else {
+                failed[asset.id] = "Unable to load Apple Photos editing session"
+            }
+            batchSaveProgress = BatchSaveProgress(completed: idx + 1, total: targets.count)
+        }
+        if !photoItems.isEmpty {
+            let pkSummary = await BatchSaveCoordinator.run(items: photoItems)
+            succeeded.append(contentsOf: pkSummary.succeededIds)
+            for (k, v) in pkSummary.failedIds { failed[k] = v }
+        }
+        return BatchSaveSummary(succeededIds: succeeded, failedIds: failed)
     }
 
     public func saveActive() async {

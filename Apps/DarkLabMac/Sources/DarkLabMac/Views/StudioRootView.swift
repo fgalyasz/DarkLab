@@ -56,6 +56,10 @@ public struct StudioRootView: View {
                         Label(vm.isFitToWindow ? "100%" : "Fit", systemImage: "1.magnifyingglass")
                     }
                 }
+                Button { Task { await vm.saveAllModified() } } label: {
+                    Label("Save All", systemImage: "square.and.arrow.down.on.square")
+                }
+                .disabled(vm.modifiedAssetIds.isEmpty)
                 Button { Task { await vm.saveActive() } } label: {
                     Label("Save", systemImage: "square.and.arrow.down")
                 }
@@ -68,6 +72,8 @@ public struct StudioRootView: View {
         .sheet(isPresented: $vm.showStyleMatchSheet) { StyleMatchSheet(vm: vm) }
         .sheet(isPresented: $vm.showBatchCropSheet) { BatchCropSheet(vm: vm) }
         .sheet(isPresented: $vm.showPrintExportSheet) { PrintExportSheet(vm: vm) }
+        .sheet(isPresented: $vm.showSelectivePasteSheet) { SelectivePasteSheet(vm: vm) }
+        .sheet(isPresented: $vm.showBatchSaveSheet) { BatchSaveSheet(vm: vm) }
         .sheet(isPresented: $updateVM.showUpdateSheet) { UpdateSheet(updateVM: updateVM) }
         .task {
             await vm.bootstrap()

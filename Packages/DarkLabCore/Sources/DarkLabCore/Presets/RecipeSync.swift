@@ -36,12 +36,13 @@ public enum RecipeSync {
         out.wb.tint = lerp(base.wb.tint, target.wb.tint, t)
         out.tone = blendTone(base.tone, target.tone, t)
         out.presence = blendPresence(base.presence, target.presence, t)
+        out.toneCurve = blendToneCurve(base.toneCurve, target.toneCurve, t)
+        out.hsl = blendHSL(base.hsl, target.hsl, t)
+        out.colorGrading = blendGrading(base.colorGrading, target.colorGrading, t)
+        out.detail = blendDetail(base.detail, target.detail, t)
         out.vignette.amount = lerp(base.vignette.amount, target.vignette.amount, t)
-        out.detail = target.detail
-        out.toneCurve = target.toneCurve
-        out.hsl = target.hsl
-        out.colorGrading = target.colorGrading
-        out.masks = target.masks
+        out.vignette.feather = lerp(base.vignette.feather, target.vignette.feather, t)
+        out.masks = t >= 0.5 ? target.masks : base.masks
         out.printIntent = target.printIntent
         out.filmGrain = target.filmGrain
         out.filmGrain.amount = lerp(base.filmGrain.amount, target.filmGrain.amount, t)
@@ -83,6 +84,61 @@ public enum RecipeSync {
             dehaze: lerp(a.dehaze, b.dehaze, t),
             vibrance: lerp(a.vibrance, b.vibrance, t),
             saturation: lerp(a.saturation, b.saturation, t)
+        )
+    }
+
+    private static func blendToneCurve(_ a: ToneCurveSettings, _ b: ToneCurveSettings, _ t: Double) -> ToneCurveSettings {
+        ToneCurveSettings(
+            shadowsLift: lerp(a.shadowsLift, b.shadowsLift, t),
+            darks: lerp(a.darks, b.darks, t),
+            lights: lerp(a.lights, b.lights, t),
+            highlightsLift: lerp(a.highlightsLift, b.highlightsLift, t),
+            rgbPoints: t >= 0.5 ? b.rgbPoints : a.rgbPoints,
+            redPoints: t >= 0.5 ? b.redPoints : a.redPoints,
+            greenPoints: t >= 0.5 ? b.greenPoints : a.greenPoints,
+            bluePoints: t >= 0.5 ? b.bluePoints : a.bluePoints
+        )
+    }
+
+    private static func blendHSL(_ a: HSLSettings, _ b: HSLSettings, _ t: Double) -> HSLSettings {
+        HSLSettings(
+            red: blendBand(a.red, b.red, t),
+            orange: blendBand(a.orange, b.orange, t),
+            yellow: blendBand(a.yellow, b.yellow, t),
+            green: blendBand(a.green, b.green, t),
+            aqua: blendBand(a.aqua, b.aqua, t),
+            blue: blendBand(a.blue, b.blue, t),
+            purple: blendBand(a.purple, b.purple, t),
+            magenta: blendBand(a.magenta, b.magenta, t)
+        )
+    }
+
+    private static func blendBand(_ a: HSLBand, _ b: HSLBand, _ t: Double) -> HSLBand {
+        HSLBand(hue: lerp(a.hue, b.hue, t), saturation: lerp(a.saturation, b.saturation, t), luminance: lerp(a.luminance, b.luminance, t))
+    }
+
+    private static func blendGrading(_ a: ColorGradingSettings, _ b: ColorGradingSettings, _ t: Double) -> ColorGradingSettings {
+        ColorGradingSettings(
+            shadows: blendWheel(a.shadows, b.shadows, t),
+            midtones: blendWheel(a.midtones, b.midtones, t),
+            highlights: blendWheel(a.highlights, b.highlights, t),
+            global: blendWheel(a.global, b.global, t),
+            balance: lerp(a.balance, b.balance, t),
+            blending: lerp(a.blending, b.blending, t)
+        )
+    }
+
+    private static func blendWheel(_ a: ColorWheel, _ b: ColorWheel, _ t: Double) -> ColorWheel {
+        let hue = a.saturation < 0.01 ? b.hue : (b.saturation < 0.01 ? a.hue : lerp(a.hue, b.hue, t))
+        return ColorWheel(hue: hue, saturation: lerp(a.saturation, b.saturation, t), luminance: lerp(a.luminance, b.luminance, t))
+    }
+
+    private static func blendDetail(_ a: DetailSettings, _ b: DetailSettings, _ t: Double) -> DetailSettings {
+        DetailSettings(
+            sharpening: lerp(a.sharpening, b.sharpening, t),
+            luminanceNR: lerp(a.luminanceNR, b.luminanceNR, t),
+            colorNR: lerp(a.colorNR, b.colorNR, t),
+            deSmartphoneHalo: lerp(a.deSmartphoneHalo, b.deSmartphoneHalo, t)
         )
     }
 

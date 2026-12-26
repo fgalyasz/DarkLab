@@ -4,6 +4,8 @@ import SwiftUI
 public struct InspectorView: View {
     @Bindable var vm: StudioViewModel
     @State private var selectedHSLBand: HSLColorBand = .orange
+    @State private var newPresetName = ""
+    @State private var newSnapshotName = ""
 
     public init(vm: StudioViewModel) {
         self.vm = vm
@@ -13,6 +15,7 @@ public struct InspectorView: View {
         ScrollView {
             VStack(spacing: 10) {
                 aiQuickCard
+                presetsCard
                 geometryCard
                 whiteBalanceCard
                 basicToneCard
@@ -327,21 +330,116 @@ public struct InspectorView: View {
         }
     }
 
+    private var presetsCard: some View {
+        card("Presets") {
+            HStack(spacing: 4) {
+                TextField("New preset name…", text: $newPresetName)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                Button("Save") {
+                    vm.saveCurrentAsPreset(name: newPresetName)
+                    newPresetName = ""
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(newPresetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(vm.userPresets) { preset in
+                        let selected = vm.activePresetId == preset.id
+                        HStack(spacing: 2) {
+                            Button(preset.name) { vm.applyPreset(preset) }
+                                .buttonStyle(.bordered)
+                                .tint(selected ? Color.accentColor : nil)
+                            if !preset.isBuiltIn {
+                                Button { vm.deletePreset(id: preset.id) } label: {
+                                    Image(systemName: "xmark").font(.caption2)
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                }
+            }
+            .controlSize(.mini)
+            if vm.activePresetId != nil {
+                sliderRow("Amount", value: Binding(
+                    get: { vm.presetAmount },
+                    set: { vm.updatePresetAmount($0) }
+                ), range: 0...1, defaultVal: 1.0, format: "%.2f")
+            }
+        }
+    }
+
     private var historyCard: some View {
-        card("Actions & History") {
-            HStack {
+        card("Actions, Snapshots & History") {
+            HStack(spacing: 4) {
                 Button("Copy") { vm.copyActiveRecipe() }
                 Button("Paste") { vm.pasteToSelection() }
-                Toggle("Auto-Sync", isOn: $vm.autoSyncEnabled)
+                Button("Paste…") { vm.showSelectivePasteSheet = true }
+                    .disabled(vm.clipboardRecipe == nil)
+                Toggle("Sync", isOn: $vm.autoSyncEnabled)
                     .toggleStyle(.checkbox)
             }
-            .controlSize(.small)
-            HStack {
+            .controlSize(.mini)
+            HStack(spacing: 4) {
                 Button("Undo") { vm.undo() }
                 Button("Redo") { vm.redo() }
                 Button("Reset") { vm.resetActiveRecipe() }
             }
-            .controlSize(.small)
+            .controlSize(.mini)
+            Divider()
+            HStack(spacing: 4) {
+                TextField("Snapshot…", text: $newSnapshotName)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.mini)
+                Button("+ Snap") {
+                    vm.createSnapshot(name: newSnapshotName)
+                    newSnapshotName = ""
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+            if let snaps = vm.activeAssetId.flatMap({ vm.snapshotsByAssetId[$0] }), !snaps.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(snaps) { snap in
+                            HStack(spacing: 2) {
+                                Button(snap.name) { vm.restoreSnapshot(snap) }
+                                    .buttonStyle(.bordered)
+                                Button { vm.deleteSnapshot(id: snap.id) } label: {
+                                    Image(systemName: "xmark").font(.caption2)
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                }
+                .controlSize(.mini)
+            }
+            if let stack = vm.activeAssetId.flatMap({ vm.historyByAssetId[$0] }) {
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(stack.entries.enumerated().reversed()), id: \.element.id) { idx, entry in
+                            Button {
+                                vm.jumpToHistory(index: idx)
+                            } label: {
+                                HStack {
+                                    Image(systemName: idx == stack.cursor ? "arrowtriangle.right.fill" : "circle")
+                                        .font(.system(size: 8))
+                                    Text(entry.label).font(.caption2)
+                                    Spacer()
+                                }
+                                .foregroundStyle(idx == stack.cursor ? Color.accentColor : .secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxHeight: 110)
+            }
         }
     }
 

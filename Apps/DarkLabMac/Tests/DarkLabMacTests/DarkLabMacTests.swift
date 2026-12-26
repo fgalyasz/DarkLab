@@ -260,4 +260,40 @@ final class DarkLabMacTests: XCTestCase {
         hosting.layoutSubtreeIfNeeded()
         XCTAssertLessThanOrEqual(hosting.fittingSize.width, 310.5)
     }
+
+    func testPresetsSelectivePasteHistoryJumpSnapshotsAndBatchSave() async {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("darklab-vm-presets-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), presetStore: UserPresetStore(directoryURL: tmp))
+        await vm.bootstrap()
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+
+        var r = vm.activeRecipe
+        r.tone.exposure = 1.0
+        r.wb.temp = 6800
+        vm.updateRecipe(r, label: "Warm & Bright", recordHistoryNow: true)
+        vm.saveCurrentAsPreset(name: "Warm Bright")
+        XCTAssertTrue(vm.userPresets.contains(where: { $0.name == "Warm Bright" }))
+
+        vm.updatePresetAmount(0.5)
+        XCTAssertEqual(vm.presetAmount, 0.5, accuracy: 0.01)
+
+        vm.createSnapshot(name: "Snap 1")
+        let snap = vm.snapshotsByAssetId[vm.assets[0].id]![0]
+        vm.resetActiveRecipe()
+        vm.restoreSnapshot(snap)
+        XCTAssertEqual(vm.activeRecipe.wb.temp, 6800, accuracy: 1)
+
+        vm.copyActiveRecipe()
+        vm.selectedAssetIds = [vm.assets[1].id]
+        vm.pasteSelectedGroups([.whiteBalance])
+        XCTAssertEqual(vm.recipesByAssetId[vm.assets[1].id]?.wb.temp ?? 0, 6800, accuracy: 1)
+        XCTAssertEqual(vm.recipesByAssetId[vm.assets[1].id]?.tone.exposure ?? 99, 0, accuracy: 0.001)
+
+        vm.jumpToHistory(index: 0)
+        XCTAssertEqual(vm.activeRecipe, .identity)
+
+        await vm.saveAllModified()
+        XCTAssertEqual(vm.batchSaveSummary?.succeededIds.count, 1)
+    }
 }
