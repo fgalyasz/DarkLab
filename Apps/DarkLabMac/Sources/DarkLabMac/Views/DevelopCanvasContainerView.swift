@@ -1,10 +1,12 @@
 import DarkLabCore
+import DarkLabRender
 import SwiftUI
 
 public struct DevelopCanvasContainerView: View {
     @Bindable var vm: StudioViewModel
     @State private var dragStartPan: CGSize?
     @State private var pinchBaseZoom: Double?
+    @State private var eyedropperPreviewRGB: (Double, Double, Double)?
 
     public init(vm: StudioViewModel) {
         self.vm = vm
@@ -52,6 +54,10 @@ public struct DevelopCanvasContainerView: View {
                     MaskCanvasOverlayView(vm: vm, imageRect: imageRect)
                 }
 
+                if vm.activeRecipe.portraitDepth.isEnabled, !vm.isCropMode, !vm.isEyedropperActive, imageRect.width > 10, imageRect.height > 10 {
+                    PortraitFocusOverlayView(vm: vm, imageRect: imageRect)
+                }
+
                 if vm.isEyedropperActive, imageRect.width > 10, imageRect.height > 10 {
                     eyedropperHitLayer(imageRect: imageRect)
                 }
@@ -94,21 +100,51 @@ public struct DevelopCanvasContainerView: View {
     }
 
     private func eyedropperHitLayer(imageRect: CGRect) -> some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .onTapGesture { location in
-                if let norm = CanvasViewportMath.viewToNormalizedImage(point: location, imageRect: imageRect) {
-                    vm.applyEyedropper(at: norm)
+        ZStack {
+            CanvasCursorOverlay(cursor: EyedropperCursor.makeCursor())
+                .frame(width: imageRect.width, height: imageRect.height)
+                .position(x: imageRect.midX, y: imageRect.midY)
+
+            Color.clear
+                .contentShape(Rectangle())
+                .frame(width: imageRect.width, height: imageRect.height)
+                .position(x: imageRect.midX, y: imageRect.midY)
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let loc):
+                        let nx = min(max(loc.x / max(imageRect.width, 1), 0), 1)
+                        let ny = min(max(loc.y / max(imageRect.height, 1), 0), 1)
+                        if let src = vm.activePreviewCI ?? vm.activeOriginalCI {
+                            eyedropperPreviewRGB = PixelColorSampler.sampleSRGB(from: src, normalizedPoint: CGPoint(x: nx, y: ny))
+                        }
+                    case .ended:
+                        eyedropperPreviewRGB = nil
+                    }
                 }
-            }
-            .overlay(alignment: .top) {
+                .onTapGesture { location in
+                    let nx = min(max(location.x / max(imageRect.width, 1), 0), 1)
+                    let ny = min(max(location.y / max(imageRect.height, 1), 0), 1)
+                    eyedropperPreviewRGB = nil
+                    vm.applyEyedropper(at: CGPoint(x: nx, y: ny))
+                }
+        }
+        .overlay(alignment: .top) {
+            HStack(spacing: 8) {
+                if let rgb = eyedropperPreviewRGB {
+                    Circle()
+                        .fill(Color(red: rgb.0, green: rgb.1, blue: rgb.2))
+                        .frame(width: 14, height: 14)
+                        .overlay(Circle().stroke(Color.white.opacity(0.6), lineWidth: 1))
+                }
+                Image(systemName: "eyedropper")
                 Text("Click a neutral gray area for White Balance")
                     .font(.caption.bold())
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .padding(.top, 14)
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.ultraThinMaterial, in: Capsule())
+            .padding(.top, 14)
+        }
     }
 
     private var zoomPill: some View {
@@ -252,6 +288,70 @@ public struct CropOverlayView: View {
         case .ratio16x9: return 16.0 / 9.0
         case .ratio5x4: return 1.25
         case .original, .custom: return nil
+        }
+    }
+}
+
+public struct PortraitFocusOverlayView: View {
+    @Bindable var vm: StudioViewModel
+    public let imageRect: CGRect
+
+    public init(vm: StudioViewModel, imageRect: CGRect) {
+        self.vm = vm
+        self.imageRect = imageRect
+    }
+
+    public var body: some View {
+        let fx = imageRect.minX + vm.activeRecipe.portraitDepth.focusPointX * imageRect.width
+        let fy = imageRect.minY + vm.activeRecipe.portraitDepth.focusPointY * imageRect.height
+        ZStack {
+            if vm.isPickingPortraitFocus {
+                CanvasCursorOverlay(cursor: .crosshair)
+                    .frame(width: imageRect.width, height: imageRect.height)
+                    .position(x: imageRect.midX, y: imageRect.midY)
+
+                Color.clear
+                    .contentShape(Rectangle())
+                    .frame(width: imageRect.width, height: imageRect.height)
+                    .position(x: imageRect.midX, y: imageRect.midY)
+                    .onTapGesture { loc in
+                        let nx = min(max(loc.x / max(imageRect.width, 1), 0), 1)
+                        let ny = min(max(loc.y / max(imageRect.height, 1), 0), 1)
+                        vm.setPortraitFocusPoint(CGPoint(x: nx, y: ny), recordHistoryNow: true)
+                    }
+                    .overlay(alignment: .top) {
+                        Text("Click or drag anywhere to set Portrait Focus")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .padding(.top, 14)
+                    }
+            }
+
+            ZStack {
+                Circle()
+                    .stroke(Color(red: 0.95, green: 0.72, blue: 0.25), lineWidth: 2)
+                    .frame(width: 28, height: 28)
+                Circle()
+                    .fill(Color(red: 0.95, green: 0.72, blue: 0.25))
+                    .frame(width: 6, height: 6)
+            }
+            .shadow(color: .black.opacity(0.65), radius: 2)
+            .position(x: fx, y: fy)
+            .gesture(
+                DragGesture(minimumDistance: 1)
+                    .onChanged { val in
+                        let nx = (val.location.x - imageRect.minX) / max(imageRect.width, 1)
+                        let ny = (val.location.y - imageRect.minY) / max(imageRect.height, 1)
+                        vm.setPortraitFocusPoint(CGPoint(x: nx, y: ny), recordHistoryNow: false)
+                    }
+                    .onEnded { val in
+                        let nx = (val.location.x - imageRect.minX) / max(imageRect.width, 1)
+                        let ny = (val.location.y - imageRect.minY) / max(imageRect.height, 1)
+                        vm.setPortraitFocusPoint(CGPoint(x: nx, y: ny), recordHistoryNow: true)
+                    }
+            )
         }
     }
 }

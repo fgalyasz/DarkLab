@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.1 - 2026-12-26
+
+- **Develop Studio UX & Rendering Fixes:**
+  - **Color Grading Wheel Direction Fix:** Aligned `ColorWheelControlView` (`ColorWheelMath`) clockwise angles with `SwiftUI.AngularGradient` so Yellow, Green, Cyan, Blue, and Magenta no longer swap vertically.
+  - **Visible Film Grain:** Switched `FilmGrainStage` to opaque contrast-boosted `CIOverlayBlendMode` with `1.0x–4.5x` grain size scaling and luminance-zone weights so film grain is clearly visible across the slider range.
+  - **Undo / Redo Arrows & Action History Panel:** Added toolbar Undo/Redo arrow buttons and a dedicated left `ActionHistoryPanelView` starting with `Original`, recording every slider/tool change cleanly without debounced drops, and allowing one-click rollback.
+  - **Portrait Depth Focus Point:** Added click-to-pick (`Set Focus`) and draggable amber canvas reticle (`PortraitFocusOverlayView`) wired to `CIDepthBlurEffect` `inputFocusRect` and synthetic optical falloff.
+  - **WB Eyedropper Native Cursor:** Added `EyedropperCursor` (`CanvasCursorOverlay`) with bottom-left tip hotspot and live RGB sample preview swatch.
+
 ## 2.2.0 - 2026-12-26
 
 - **Complete Develop Studio Pro:**

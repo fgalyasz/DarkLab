@@ -316,4 +316,26 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertFalse(decoded.portraitDepth.isEnabled)
         XCTAssertEqual(decoded.portraitDepth.aperture, 2.8, accuracy: 0.001)
     }
+
+    func testColorWheelMathClockwiseMatchesAngularGradient() {
+        let red = ColorWheelMath.hueSaturation(dx: 50, dy: 0, maxRadius: 50)
+        XCTAssertEqual(red.hue, 0, accuracy: 0.5)
+        XCTAssertEqual(red.saturation, 1.0, accuracy: 0.01)
+
+        let yellow = ColorWheelMath.hueSaturation(dx: 25, dy: 43.3, maxRadius: 50)
+        XCTAssertEqual(yellow.hue, 60, accuracy: 1.0)
+
+        let green = ColorWheelMath.hueSaturation(dx: -25, dy: 43.3, maxRadius: 50)
+        XCTAssertEqual(green.hue, 120, accuracy: 1.0)
+
+        let blue = ColorWheelMath.hueSaturation(dx: -25, dy: -43.3, maxRadius: 50)
+        XCTAssertEqual(blue.hue, 240, accuracy: 1.0)
+
+        let magenta = ColorWheelMath.hueSaturation(dx: 25, dy: -43.3, maxRadius: 50)
+        XCTAssertEqual(magenta.hue, 300, accuracy: 1.0)
+
+        let off = ColorWheelMath.puckOffset(hue: 60, saturation: 1.0, maxRadius: 50)
+        XCTAssertGreaterThan(off.dx, 0)
+        XCTAssertGreaterThan(off.dy, 0)
+    }
 }

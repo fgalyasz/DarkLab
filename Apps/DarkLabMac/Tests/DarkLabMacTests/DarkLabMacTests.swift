@@ -296,4 +296,47 @@ final class DarkLabMacTests: XCTestCase {
         await vm.saveAllModified()
         XCTAssertEqual(vm.batchSaveSummary?.succeededIds.count, 1)
     }
+
+    @MainActor
+    func testHistoryOriginalFirstSequentialSlidersNeverDroppedAndPortraitFocus() async {
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
+        await vm.bootstrap()
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+
+        XCTAssertEqual(vm.activeHistoryStack.entries.first?.label, "Original")
+        XCTAssertFalse(vm.canUndo)
+
+        var r1 = vm.activeRecipe
+        r1.tone.exposure = 0.5
+        vm.updateRecipe(r1, label: "Exposure", recordHistoryNow: false)
+
+        var r2 = vm.activeRecipe
+        r2.tone.contrast = 0.3
+        vm.updateRecipe(r2, label: "Contrast", recordHistoryNow: false)
+        vm.flushPendingHistory()
+
+        let labels = vm.activeHistoryStack.entries.map(\.label)
+        XCTAssertEqual(labels, ["Original", "Exposure", "Contrast"])
+        XCTAssertTrue(vm.canUndo)
+
+        vm.undo()
+        XCTAssertEqual(vm.activeRecipe.tone.exposure, 0.5, accuracy: 0.001)
+        XCTAssertEqual(vm.activeRecipe.tone.contrast, 0.0, accuracy: 0.001)
+        XCTAssertTrue(vm.canRedo)
+
+        vm.jumpToHistory(index: 0)
+        XCTAssertEqual(vm.activeRecipe, .identity)
+
+        vm.setPortraitFocusPoint(CGPoint(x: 0.25, y: 0.35), recordHistoryNow: true)
+        XCTAssertTrue(vm.activeRecipe.portraitDepth.isEnabled)
+        XCTAssertEqual(vm.activeRecipe.portraitDepth.focusPointX, 0.25, accuracy: 0.001)
+        XCTAssertEqual(vm.activeRecipe.portraitDepth.focusPointY, 0.35, accuracy: 0.001)
+
+        let cursor = EyedropperCursor.makeCursor()
+        XCTAssertEqual(cursor.hotSpot, NSPoint(x: 3, y: 20))
+
+        let historyHosting = NSHostingView(rootView: ActionHistoryPanelView(vm: vm))
+        historyHosting.layoutSubtreeIfNeeded()
+        XCTAssertLessThanOrEqual(historyHosting.fittingSize.width, 205.0)
+    }
 }

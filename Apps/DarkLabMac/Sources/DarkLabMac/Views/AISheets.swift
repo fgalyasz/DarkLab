@@ -178,6 +178,9 @@ public struct ToneMatchSheet: View {
                 let outcome = ToneMatchSolver.solve(reference: refStats, target: tgt, baseRecipe: base, anchor: anchor, strength: strength)
                 if outcome.warning == .mixedLighting { mixedCount += 1 }
                 vm.recipesByAssetId[asset.id] = outcome.recipe
+                var stack = vm.historyByAssetId[asset.id] ?? EditHistoryStack(initial: .identity, label: "Original")
+                stack.push(outcome.recipe, label: "Tone Match (\(anchor.rawValue))")
+                vm.historyByAssetId[asset.id] = stack
                 matchedCount += 1
             }
         }
