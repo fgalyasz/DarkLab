@@ -495,4 +495,75 @@ final class DarkLabMacTests: XCTestCase {
         vm.commitRecipeAction(label: "Exposure", detail: "+0.60", actionKind: .tone)
         XCTAssertEqual(vm.activeHistoryStack.entries.count, 2)
     }
+
+    @MainActor
+    func testPerBlockTogglesRecordHistoryUndoRedoAndPresetReversibility() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("darklab-toggles-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        let imgURL = tmpDir.appendingPathComponent("sample.png")
+        let ci = CIImage(color: CIColor(red: 0.4, green: 0.5, blue: 0.6, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 48, height: 48))
+        try PrintExporter.export(ci, recipe: .identity, format: .png, to: imgURL)
+
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
+        vm.loadUserPresets()
+        await vm.selectSource(.localFolder(tmpDir))
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+
+        if let preset = vm.userPresets.first {
+            vm.applyPreset(preset)
+        }
+        XCTAssertTrue(vm.activeRecipe.isSectionEnabled(.presets))
+        let presetExposure = vm.activeRecipe.tone.exposure
+
+        vm.setSectionEnabled(.presets, false)
+        XCTAssertFalse(vm.activeRecipe.isSectionEnabled(.presets))
+        XCTAssertEqual(vm.activeRecipe.tone.exposure, 0.0, accuracy: 0.001)
+        XCTAssertEqual(vm.activeHistoryStack.entries.last?.label, "Disable Presets")
+
+        vm.setSectionEnabled(.presets, true)
+        XCTAssertTrue(vm.activeRecipe.isSectionEnabled(.presets))
+        XCTAssertEqual(vm.activeRecipe.tone.exposure, presetExposure, accuracy: 0.001)
+        XCTAssertEqual(vm.activeHistoryStack.entries.last?.label, "Enable Presets")
+
+        vm.isCropMode = true
+        vm.setSectionEnabled(.geometry, false)
+        XCTAssertFalse(vm.isCropMode)
+
+        vm.isEyedropperActive = true
+        vm.setSectionEnabled(.whiteBalance, false)
+        XCTAssertFalse(vm.isEyedropperActive)
+
+        vm.addMask(.radialGradient, name: "Rad")
+        vm.showMaskOverlay = true
+        XCTAssertNotNil(vm.activeMaskOverlayCI)
+        vm.setSectionEnabled(.masks, false)
+        XCTAssertNil(vm.activeMaskOverlayCI)
+
+        vm.undo()
+        XCTAssertTrue(vm.activeRecipe.enabledSections.masks)
+        XCTAssertNotNil(vm.activeMaskOverlayCI)
+    }
+
+    @MainActor
+    func testMetalCanvasResizeSyncsDrawableAndPreservesAspectRatio() {
+        let view = DarkLabMTKView(frame: CGRect(x: 0, y: 0, width: 800, height: 600), device: nil)
+        view.autoResizeDrawable = false
+        view.enableSetNeedsDisplay = true
+        let win = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        win.contentView = view
+        let coord = MetalCanvasView.Coordinator()
+        view.delegate = coord
+
+        for size in [CGSize(width: 960, height: 540), CGSize(width: 420, height: 840), CGSize(width: 1100, height: 380)] {
+            view.setFrameSize(size)
+            let scale = Double(view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0)
+            let expectedPx = CanvasViewportMath.pixelDrawableSize(viewSize: size, backingScale: scale)
+            XCTAssertEqual(view.drawableSize.width, expectedPx.width, accuracy: 1.0)
+            XCTAssertEqual(view.drawableSize.height, expectedPx.height, accuracy: 1.0)
+            XCTAssertTrue(view.needsDisplay)
+            XCTAssertTrue(coord.needsRedraw(revision: 1, beforeAfter: false, split: 0.5, fit: true, zoom: 1.0, pan: .zero, clipping: false, holdingBefore: false, hasMaskOverlay: false, viewSize: size))
+            XCTAssertFalse(coord.needsRedraw(revision: 1, beforeAfter: false, split: 0.5, fit: true, zoom: 1.0, pan: .zero, clipping: false, holdingBefore: false, hasMaskOverlay: false, viewSize: size))
+        }
+    }
 }

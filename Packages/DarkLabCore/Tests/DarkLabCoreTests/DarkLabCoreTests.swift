@@ -479,4 +479,123 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertNil(legacyEntry.detail)
         XCTAssertEqual(legacyEntry.actionKind, .adjustment)
     }
+
+    func testSectionTogglesBackwardCompatibleDecodeAndAllSectionsToggle() throws {
+        let legacyJSON = Data(#"{"version":"2.0"}"#.utf8)
+        let decoded = try JSONDecoder().decode(EditRecipe.self, from: legacyJSON)
+        for section in DevelopSection.allCases {
+            if section == .portraitDepth {
+                XCTAssertFalse(decoded.isSectionEnabled(section))
+            } else {
+                XCTAssertTrue(decoded.isSectionEnabled(section))
+            }
+        }
+
+        var r = decoded
+        for section in DevelopSection.allCases {
+            r.setSectionEnabled(section, false)
+            XCTAssertFalse(r.isSectionEnabled(section))
+            r.setSectionEnabled(section, true)
+            XCTAssertTrue(r.isSectionEnabled(section))
+        }
+        let roundTrip = try RecipeCodec.decode(try RecipeCodec.encode(r))
+        XCTAssertEqual(roundTrip, r)
+    }
+
+    func testAppliedPresetToggleOffRestoresBaseAndOnRestoresBlendedAmount() {
+        var base = EditRecipe.identity
+        base.geometry.rotation90 = 90
+        base.portraitDepth = PortraitDepthSettings(isEnabled: true, aperture: 2.0)
+        base.masks = [LocalMask(kind: .sky, name: "Sky", exposure: -0.4)]
+        base.tone.exposure = 0.25
+
+        var target = base
+        target.tone.exposure = 0.85
+        target.tone.contrast = 0.30
+        target.wb.temp = 6600
+        target.filmGrain = FilmGrainPreset.portra400Fine.settings
+
+        target.appliedPreset = AppliedPresetState(
+            presetId: UUID(),
+            presetName: "Warm",
+            amount: 0.5,
+            base: PresetLayerValues(from: base),
+            target: PresetLayerValues(from: target)
+        )
+        target.setSectionEnabled(.presets, true)
+        XCTAssertEqual(target.tone.exposure, 0.55, accuracy: 0.001)
+        XCTAssertEqual(target.wb.temp, 6050, accuracy: 0.1)
+
+        target.setSectionEnabled(.presets, false)
+        XCTAssertEqual(target.tone.exposure, 0.25, accuracy: 0.001)
+        XCTAssertEqual(target.tone.contrast, 0.0, accuracy: 0.001)
+        XCTAssertEqual(target.wb.temp, 5500, accuracy: 0.1)
+        XCTAssertEqual(target.geometry, base.geometry)
+        XCTAssertEqual(target.portraitDepth, base.portraitDepth)
+        XCTAssertEqual(target.masks, base.masks)
+
+        target.setSectionEnabled(.presets, true)
+        XCTAssertEqual(target.tone.exposure, 0.55, accuracy: 0.001)
+        XCTAssertEqual(target.wb.temp, 6050, accuracy: 0.1)
+    }
+
+    func testCanvasViewportMathPixelDrawableSizeAndAspectPreservingRenderTransform() {
+        XCTAssertEqual(CanvasViewportMath.pixelDrawableSize(viewSize: .zero, backingScale: 2.0), .zero)
+        XCTAssertEqual(
+            CanvasViewportMath.pixelDrawableSize(viewSize: CGSize(width: 640.3, height: 480.7), backingScale: 2.0),
+            CGSize(width: 1281, height: 961)
+        )
+
+        let imageExtent = CGRect(x: 0, y: 0, width: 1600, height: 1200)
+        let expectedAspect = imageExtent.width / imageExtent.height
+        let cases: [(CGSize, CGSize, Bool, Double)] = [
+            (CGSize(width: 1200, height: 500), CGSize(width: 2400, height: 1000), true, 1.0),
+            (CGSize(width: 700, height: 700), CGSize(width: 1400, height: 1400), true, 1.0),
+            (CGSize(width: 400, height: 900), CGSize(width: 800, height: 1800), true, 1.0),
+            (CGSize(width: 900, height: 500), CGSize(width: 1000, height: 1000), true, 1.0),
+            (CGSize(width: 800, height: 600), CGSize(width: 1600, height: 1200), false, 1.5)
+        ]
+        for (viewSize, drawableSize, fit, zoom) in cases {
+            let xform = CanvasViewportMath.renderTransform(
+                imageExtent: imageExtent,
+                drawableSize: drawableSize,
+                viewSize: viewSize,
+                isFitToWindow: fit,
+                zoomScale: zoom,
+                panOffset: CGSize(width: 20, height: -15)
+            )
+            let texRect = imageExtent.applying(xform)
+            let screenRect = CGRect(
+                x: texRect.minX * (viewSize.width / drawableSize.width),
+                y: viewSize.height - texRect.maxY * (viewSize.height / drawableSize.height),
+                width: texRect.width * (viewSize.width / drawableSize.width),
+                height: texRect.height * (viewSize.height / drawableSize.height)
+            )
+            let expectedRect = CanvasViewportMath.displayedImageRect(
+                imageSize: imageExtent.size,
+                viewSize: viewSize,
+                isFitToWindow: fit,
+                zoomScale: zoom,
+                panOffset: CGSize(width: 20, height: -15)
+            )
+            XCTAssertEqual(screenRect.width / screenRect.height, expectedAspect, accuracy: 1e-4)
+            XCTAssertEqual(screenRect.minX, expectedRect.minX, accuracy: 1e-3)
+            XCTAssertEqual(screenRect.minY, expectedRect.minY, accuracy: 1e-3)
+            XCTAssertEqual(screenRect.width, expectedRect.width, accuracy: 1e-3)
+            XCTAssertEqual(screenRect.height, expectedRect.height, accuracy: 1e-3)
+        }
+    }
+
+    func testSelectivePastePreservesSectionToggleFlags() {
+        var src = EditRecipe.identity
+        src.wb.temp = 6800
+        src.enabledSections.whiteBalance = false
+        src.tone.exposure = 0.8
+        src.enabledSections.tone = false
+
+        let dst = EditRecipe.identity
+        let pasted = RecipeSync.apply(groups: [.whiteBalance], from: src, to: dst)
+        XCTAssertFalse(pasted.enabledSections.whiteBalance)
+        XCTAssertTrue(pasted.enabledSections.tone)
+    }
 }

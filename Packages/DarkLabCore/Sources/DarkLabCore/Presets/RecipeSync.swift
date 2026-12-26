@@ -75,20 +75,58 @@ public enum RecipeSync {
         return out
     }
 
+    public static func blendPresetLayer(
+        from base: PresetLayerValues,
+        to target: PresetLayerValues,
+        amount: Double
+    ) -> PresetLayerValues {
+        let t = min(max(amount, 0), 1)
+        guard t > 0.001 else { return base }
+        return PresetLayerValues(
+            wb: WhiteBalanceSettings(temp: lerp(base.wb.temp, target.wb.temp, t), tint: lerp(base.wb.tint, target.wb.tint, t)),
+            tone: blendTone(base.tone, target.tone, t),
+            presence: blendPresence(base.presence, target.presence, t),
+            toneCurve: blendToneCurve(base.toneCurve, target.toneCurve, t),
+            hsl: blendHSL(base.hsl, target.hsl, t),
+            colorGrading: blendGrading(base.colorGrading, target.colorGrading, t),
+            detail: blendDetail(base.detail, target.detail, t),
+            vignette: VignetteSettings(amount: lerp(base.vignette.amount, target.vignette.amount, t), midpoint: lerp(base.vignette.midpoint, target.vignette.midpoint, t), feather: lerp(base.vignette.feather, target.vignette.feather, t)),
+            filmGrain: blendFilmGrain(base.filmGrain, target.filmGrain, t)
+        )
+    }
+
+    private static func blendFilmGrain(_ base: FilmGrainSettings, _ target: FilmGrainSettings, _ t: Double) -> FilmGrainSettings {
+        var out = base.amount > 0.001 && target.amount <= 0.001 ? base : target
+        out.amount = lerp(base.amount, target.amount, t)
+        return out
+    }
+
     private static func copyGroup(_ group: RecipeGroup, from src: EditRecipe, into dst: inout EditRecipe) {
         switch group {
-        case .whiteBalance: dst.wb = src.wb
-        case .tone: dst.tone = src.tone
-        case .presence: dst.presence = src.presence
-        case .toneCurve: dst.toneCurve = src.toneCurve
-        case .hsl: dst.hsl = src.hsl
-        case .colorGrading: dst.colorGrading = src.colorGrading
-        case .detail: dst.detail = src.detail
-        case .geometry: dst.geometry = src.geometry
-        case .masks: dst.masks = src.masks
-        case .vignette: dst.vignette = src.vignette
-        case .filmGrain: dst.filmGrain = src.filmGrain
-        case .printIntent: dst.printIntent = src.printIntent
+        case .whiteBalance:
+            dst.wb = src.wb; dst.enabledSections.whiteBalance = src.enabledSections.whiteBalance
+        case .tone:
+            dst.tone = src.tone; dst.enabledSections.tone = src.enabledSections.tone
+        case .presence:
+            dst.presence = src.presence; dst.enabledSections.presence = src.enabledSections.presence
+        case .toneCurve:
+            dst.toneCurve = src.toneCurve; dst.enabledSections.toneCurve = src.enabledSections.toneCurve
+        case .hsl:
+            dst.hsl = src.hsl; dst.enabledSections.hsl = src.enabledSections.hsl
+        case .colorGrading:
+            dst.colorGrading = src.colorGrading; dst.enabledSections.colorGrading = src.enabledSections.colorGrading
+        case .detail:
+            dst.detail = src.detail; dst.enabledSections.detail = src.enabledSections.detail
+        case .geometry:
+            dst.geometry = src.geometry; dst.enabledSections.geometry = src.enabledSections.geometry
+        case .masks:
+            dst.masks = src.masks; dst.enabledSections.masks = src.enabledSections.masks
+        case .vignette:
+            dst.vignette = src.vignette; dst.enabledSections.vignette = src.enabledSections.vignette
+        case .filmGrain:
+            dst.filmGrain = src.filmGrain; dst.enabledSections.filmGrain = src.enabledSections.filmGrain
+        case .printIntent:
+            dst.printIntent = src.printIntent
         }
     }
 

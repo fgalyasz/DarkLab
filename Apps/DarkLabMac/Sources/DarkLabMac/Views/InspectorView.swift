@@ -63,7 +63,7 @@ public struct InspectorView: View {
     }
 
     private var geometryCard: some View {
-        card("Crop & Geometry") {
+        card("Crop & Geometry", section: .geometry) {
             HStack(spacing: 6) {
                 Toggle("Crop Tool", isOn: $vm.isCropMode)
                     .toggleStyle(.button)
@@ -102,50 +102,41 @@ public struct InspectorView: View {
     }
 
     private var portraitDepthCard: some View {
-        card("Portrait Depth") {
+        card("Portrait Depth", section: .portraitDepth) {
             HStack {
-                Toggle("Enable Depth Blur", isOn: Binding(
-                    get: { vm.activeRecipe.portraitDepth.isEnabled },
-                    set: { on in
-                        var r = vm.activeRecipe
-                        r.portraitDepth.isEnabled = on
-                        vm.updateRecipe(r, label: "Portrait Depth", recordHistoryNow: true)
-                    }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.mini)
+                Text("Focus Depth")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Text(String(format: "f/%.1f", vm.activeRecipe.portraitDepth.aperture))
                     .font(.caption2.monospaced())
                     .foregroundStyle(.secondary)
             }
-            if vm.activeRecipe.portraitDepth.isEnabled {
-                sliderRow("Aperture (f-stop)", value: binding(\.portraitDepth.aperture), range: 1.4...16.0, defaultVal: 2.8, format: "f/%.1f", actionKind: .portraitDepth, commitLabel: "Portrait Aperture")
-                HStack(spacing: 6) {
-                    Toggle(isOn: $vm.isPickingPortraitFocus) {
-                        Label("Set Focus", systemImage: "scope")
-                    }
-                    .toggleStyle(.button)
-                    .controlSize(.small)
-                    Button("Center") {
-                        vm.setPortraitFocusPoint(CGPoint(x: 0.5, y: 0.5), recordHistoryNow: true)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    Spacer()
-                    Text(String(format: "%.0f%%, %.0f%%", vm.activeRecipe.portraitDepth.focusPointX * 100, vm.activeRecipe.portraitDepth.focusPointY * 100))
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.secondary)
+            sliderRow("Aperture (f-stop)", value: binding(\.portraitDepth.aperture), range: 1.4...16.0, defaultVal: 2.8, format: "f/%.1f", actionKind: .portraitDepth, commitLabel: "Portrait Aperture")
+            HStack(spacing: 6) {
+                Toggle(isOn: $vm.isPickingPortraitFocus) {
+                    Label("Set Focus", systemImage: "scope")
                 }
-                Text(vm.activeDepthDisparityCI != nil ? "Using embedded iPhone depth map" : "Using synthetic optical falloff")
-                    .font(.caption2)
+                .toggleStyle(.button)
+                .controlSize(.small)
+                Button("Center") {
+                    vm.setPortraitFocusPoint(CGPoint(x: 0.5, y: 0.5), recordHistoryNow: true)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                Spacer()
+                Text(String(format: "%.0f%%, %.0f%%", vm.activeRecipe.portraitDepth.focusPointX * 100, vm.activeRecipe.portraitDepth.focusPointY * 100))
+                    .font(.caption2.monospaced())
                     .foregroundStyle(.secondary)
             }
+            Text(vm.activeDepthDisparityCI != nil ? "Using embedded iPhone depth map" : "Using synthetic optical falloff")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
     }
 
     private var whiteBalanceCard: some View {
-        card("White Balance", mlAction: { Task { await vm.runAIWhiteBalanceOnSelection() } }) {
+        card("White Balance", section: .whiteBalance, mlAction: { Task { await vm.runAIWhiteBalanceOnSelection() } }) {
             HStack {
                 Toggle(isOn: $vm.isEyedropperActive) {
                     Label("WB Eyedropper", systemImage: "eyedropper")
@@ -160,7 +151,7 @@ public struct InspectorView: View {
     }
 
     private var basicToneCard: some View {
-        card("Basic Tone", mlAction: { Task { await vm.runAIBasicToneOnSelection() } }) {
+        card("Basic Tone", section: .tone, mlAction: { Task { await vm.runAIBasicToneOnSelection() } }) {
             sliderRow("Exposure", value: binding(\.tone.exposure), range: -2.5...2.5, defaultVal: 0, actionKind: .tone)
             sliderRow("Contrast", value: binding(\.tone.contrast), range: -1...1, defaultVal: 0, actionKind: .tone)
             sliderRow("Highlights", value: binding(\.tone.highlights), range: -1...1, defaultVal: 0, actionKind: .tone)
@@ -171,7 +162,7 @@ public struct InspectorView: View {
     }
 
     private var presenceCard: some View {
-        card("Presence") {
+        card("Presence", section: .presence) {
             sliderRow("Texture", value: binding(\.presence.texture), range: -1...1, defaultVal: 0, actionKind: .presence)
             sliderRow("Clarity", value: binding(\.presence.clarity), range: -1...1, defaultVal: 0, actionKind: .presence)
             sliderRow("Dehaze", value: binding(\.presence.dehaze), range: -1...1, defaultVal: 0, actionKind: .presence)
@@ -181,13 +172,13 @@ public struct InspectorView: View {
     }
 
     private var toneCurveCard: some View {
-        card("Tone Curve") {
+        card("Tone Curve", section: .toneCurve) {
             ToneCurveEditorView(vm: vm)
         }
     }
 
     private var hslCard: some View {
-        card("8-Band HSL Mixer") {
+        card("8-Band HSL Mixer", section: .hsl) {
             HStack(spacing: 6) {
                 ForEach(HSLColorBand.allCases, id: \.self) { band in
                     let active = band == selectedHSLBand
@@ -231,13 +222,13 @@ public struct InspectorView: View {
     }
 
     private var colorGradingCard: some View {
-        card("Color Grading") {
+        card("Color Grading", section: .colorGrading) {
             ColorGradingCardView(vm: vm)
         }
     }
 
     private var filmGrainCard: some View {
-        card("Organic Film Grain") {
+        card("Organic Film Grain", section: .filmGrain) {
             HStack(spacing: 4) {
                 ForEach(FilmGrainPreset.builtIn) { preset in
                     Button(preset.name.components(separatedBy: " ").first ?? preset.name) {
@@ -260,7 +251,7 @@ public struct InspectorView: View {
     }
 
     private var masksCard: some View {
-        card("Local & Semantic Masks") {
+        card("Local & Semantic Masks", section: .masks) {
             HStack(spacing: 4) {
                 Button("+ Subj") { vm.addMask(.subject, name: "AI Subject") }
                 Button("+ Sky") { vm.addMask(.sky, name: "AI Sky") }
@@ -361,7 +352,7 @@ public struct InspectorView: View {
     }
 
     private var detailCard: some View {
-        card("Detail & De-Smartphone") {
+        card("Detail & De-Smartphone", section: .detail) {
             sliderRow("Sharpening", value: binding(\.detail.sharpening), range: 0...1, defaultVal: 0, actionKind: .detail)
             sliderRow("Luminance NR", value: binding(\.detail.luminanceNR), range: 0...1, defaultVal: 0, actionKind: .detail)
             sliderRow("Color NR", value: binding(\.detail.colorNR), range: 0...1, defaultVal: 0, actionKind: .detail)
@@ -370,14 +361,14 @@ public struct InspectorView: View {
     }
 
     private var vignetteCard: some View {
-        card("Vignette") {
+        card("Vignette", section: .vignette) {
             sliderRow("Amount", value: binding(\.vignette.amount), range: -1...1, defaultVal: 0, actionKind: .vignette, commitLabel: "Vignette")
             sliderRow("Feather", value: binding(\.vignette.feather), range: 0...1, defaultVal: 0.5, actionKind: .vignette, commitLabel: "Vignette Feather")
         }
     }
 
     private var presetsCard: some View {
-        card("Presets") {
+        card("Presets", section: .presets) {
             HStack(spacing: 4) {
                 TextField("New preset name…", text: $newPresetName)
                     .textFieldStyle(.roundedBorder)
@@ -486,18 +477,38 @@ public struct InspectorView: View {
         }
     }
 
+    private func sectionToggleBinding(_ section: DevelopSection) -> Binding<Bool> {
+        Binding(
+            get: { vm.activeRecipe.isSectionEnabled(section) },
+            set: { enabled in vm.setSectionEnabled(section, enabled) }
+        )
+    }
+
     private func card<Content: View>(
         _ title: String,
+        section: DevelopSection? = nil,
         mlAction: (() -> Void)? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        GroupBox {
+        let isEnabled = section.map { vm.activeRecipe.isSectionEnabled($0) } ?? true
+        return GroupBox {
             VStack(alignment: .leading, spacing: 6) {
                 content()
             }
+            .opacity(isEnabled ? 1.0 : 0.42)
+            .disabled(!isEnabled)
         } label: {
-            HStack {
-                Text(title).font(.caption.bold())
+            HStack(spacing: 6) {
+                if let section {
+                    Toggle("", isOn: sectionToggleBinding(section))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                }
+                Text(title)
+                    .font(.caption.bold())
+                    .foregroundStyle(isEnabled ? .primary : .secondary)
+                    .lineLimit(1)
                 Spacer()
                 if let mlAction {
                     Button("AI") { mlAction() }

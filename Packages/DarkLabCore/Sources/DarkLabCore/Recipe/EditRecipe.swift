@@ -615,6 +615,197 @@ public struct PortraitDepthSettings: Codable, Equatable, Sendable {
     }
 }
 
+public enum DevelopSection: String, CaseIterable, Codable, Equatable, Sendable {
+    case presets
+    case geometry
+    case portraitDepth
+    case whiteBalance
+    case tone
+    case presence
+    case toneCurve
+    case hsl
+    case colorGrading
+    case filmGrain
+    case masks
+    case detail
+    case vignette
+
+    public var displayName: String {
+        switch self {
+        case .presets: return "Presets"
+        case .geometry: return "Crop & Geometry"
+        case .portraitDepth: return "Portrait Depth"
+        case .whiteBalance: return "White Balance"
+        case .tone: return "Basic Tone"
+        case .presence: return "Presence"
+        case .toneCurve: return "Tone Curve"
+        case .hsl: return "8-Band HSL"
+        case .colorGrading: return "Color Grading"
+        case .filmGrain: return "Film Grain"
+        case .masks: return "Masks"
+        case .detail: return "Detail"
+        case .vignette: return "Vignette"
+        }
+    }
+
+    public var actionKind: EditActionKind {
+        switch self {
+        case .presets: return .preset
+        case .geometry: return .geometry
+        case .portraitDepth: return .portraitDepth
+        case .whiteBalance: return .whiteBalance
+        case .tone: return .tone
+        case .presence: return .presence
+        case .toneCurve: return .toneCurve
+        case .hsl: return .hsl
+        case .colorGrading: return .colorGrading
+        case .filmGrain: return .filmGrain
+        case .masks: return .mask
+        case .detail: return .detail
+        case .vignette: return .vignette
+        }
+    }
+}
+
+public struct SectionToggles: Codable, Equatable, Sendable {
+    public var presets: Bool
+    public var geometry: Bool
+    public var whiteBalance: Bool
+    public var tone: Bool
+    public var presence: Bool
+    public var toneCurve: Bool
+    public var hsl: Bool
+    public var colorGrading: Bool
+    public var filmGrain: Bool
+    public var masks: Bool
+    public var detail: Bool
+    public var vignette: Bool
+
+    public init(
+        presets: Bool = true,
+        geometry: Bool = true,
+        whiteBalance: Bool = true,
+        tone: Bool = true,
+        presence: Bool = true,
+        toneCurve: Bool = true,
+        hsl: Bool = true,
+        colorGrading: Bool = true,
+        filmGrain: Bool = true,
+        masks: Bool = true,
+        detail: Bool = true,
+        vignette: Bool = true
+    ) {
+        self.presets = presets
+        self.geometry = geometry
+        self.whiteBalance = whiteBalance
+        self.tone = tone
+        self.presence = presence
+        self.toneCurve = toneCurve
+        self.hsl = hsl
+        self.colorGrading = colorGrading
+        self.filmGrain = filmGrain
+        self.masks = masks
+        self.detail = detail
+        self.vignette = vignette
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        presets = try c.decodeIfPresent(Bool.self, forKey: .presets) ?? true
+        geometry = try c.decodeIfPresent(Bool.self, forKey: .geometry) ?? true
+        whiteBalance = try c.decodeIfPresent(Bool.self, forKey: .whiteBalance) ?? true
+        tone = try c.decodeIfPresent(Bool.self, forKey: .tone) ?? true
+        presence = try c.decodeIfPresent(Bool.self, forKey: .presence) ?? true
+        toneCurve = try c.decodeIfPresent(Bool.self, forKey: .toneCurve) ?? true
+        hsl = try c.decodeIfPresent(Bool.self, forKey: .hsl) ?? true
+        colorGrading = try c.decodeIfPresent(Bool.self, forKey: .colorGrading) ?? true
+        filmGrain = try c.decodeIfPresent(Bool.self, forKey: .filmGrain) ?? true
+        masks = try c.decodeIfPresent(Bool.self, forKey: .masks) ?? true
+        detail = try c.decodeIfPresent(Bool.self, forKey: .detail) ?? true
+        vignette = try c.decodeIfPresent(Bool.self, forKey: .vignette) ?? true
+    }
+}
+
+public struct PresetLayerValues: Codable, Equatable, Sendable {
+    public var wb: WhiteBalanceSettings
+    public var tone: ToneSettings
+    public var presence: PresenceSettings
+    public var toneCurve: ToneCurveSettings
+    public var hsl: HSLSettings
+    public var colorGrading: ColorGradingSettings
+    public var detail: DetailSettings
+    public var vignette: VignetteSettings
+    public var filmGrain: FilmGrainSettings
+
+    public init(
+        wb: WhiteBalanceSettings = WhiteBalanceSettings(),
+        tone: ToneSettings = ToneSettings(),
+        presence: PresenceSettings = PresenceSettings(),
+        toneCurve: ToneCurveSettings = ToneCurveSettings(),
+        hsl: HSLSettings = HSLSettings(),
+        colorGrading: ColorGradingSettings = ColorGradingSettings(),
+        detail: DetailSettings = DetailSettings(),
+        vignette: VignetteSettings = VignetteSettings(),
+        filmGrain: FilmGrainSettings = FilmGrainSettings()
+    ) {
+        self.wb = wb
+        self.tone = tone
+        self.presence = presence
+        self.toneCurve = toneCurve
+        self.hsl = hsl
+        self.colorGrading = colorGrading
+        self.detail = detail
+        self.vignette = vignette
+        self.filmGrain = filmGrain
+    }
+
+    public init(from recipe: EditRecipe) {
+        self.wb = recipe.wb
+        self.tone = recipe.tone
+        self.presence = recipe.presence
+        self.toneCurve = recipe.toneCurve
+        self.hsl = recipe.hsl
+        self.colorGrading = recipe.colorGrading
+        self.detail = recipe.detail
+        self.vignette = recipe.vignette
+        self.filmGrain = recipe.filmGrain
+    }
+
+    public func apply(to recipe: inout EditRecipe) {
+        recipe.wb = wb
+        recipe.tone = tone
+        recipe.presence = presence
+        recipe.toneCurve = toneCurve
+        recipe.hsl = hsl
+        recipe.colorGrading = colorGrading
+        recipe.detail = detail
+        recipe.vignette = vignette
+        recipe.filmGrain = filmGrain
+    }
+}
+
+public struct AppliedPresetState: Codable, Equatable, Sendable {
+    public var presetId: UUID
+    public var presetName: String
+    public var amount: Double
+    public var base: PresetLayerValues
+    public var target: PresetLayerValues
+
+    public init(
+        presetId: UUID,
+        presetName: String,
+        amount: Double = 1.0,
+        base: PresetLayerValues,
+        target: PresetLayerValues
+    ) {
+        self.presetId = presetId
+        self.presetName = presetName
+        self.amount = amount
+        self.base = base
+        self.target = target
+    }
+}
+
 public struct EditRecipe: Codable, Equatable, Sendable {
     public var version: String
     public var wb: WhiteBalanceSettings
@@ -630,6 +821,8 @@ public struct EditRecipe: Codable, Equatable, Sendable {
     public var filmGrain: FilmGrainSettings
     public var printIntent: PrintIntentSettings
     public var portraitDepth: PortraitDepthSettings
+    public var enabledSections: SectionToggles
+    public var appliedPreset: AppliedPresetState?
 
     public static let identity = EditRecipe()
 
@@ -647,7 +840,9 @@ public struct EditRecipe: Codable, Equatable, Sendable {
         vignette: VignetteSettings = VignetteSettings(),
         filmGrain: FilmGrainSettings = FilmGrainSettings(),
         printIntent: PrintIntentSettings = PrintIntentSettings(),
-        portraitDepth: PortraitDepthSettings = PortraitDepthSettings()
+        portraitDepth: PortraitDepthSettings = PortraitDepthSettings(),
+        enabledSections: SectionToggles = SectionToggles(),
+        appliedPreset: AppliedPresetState? = nil
     ) {
         self.version = version
         self.wb = wb
@@ -663,6 +858,8 @@ public struct EditRecipe: Codable, Equatable, Sendable {
         self.filmGrain = filmGrain
         self.printIntent = printIntent
         self.portraitDepth = portraitDepth
+        self.enabledSections = enabledSections
+        self.appliedPreset = appliedPreset
     }
 
     public init(from decoder: Decoder) throws {
@@ -681,5 +878,52 @@ public struct EditRecipe: Codable, Equatable, Sendable {
         filmGrain = try c.decodeIfPresent(FilmGrainSettings.self, forKey: .filmGrain) ?? FilmGrainSettings()
         printIntent = try c.decodeIfPresent(PrintIntentSettings.self, forKey: .printIntent) ?? PrintIntentSettings()
         portraitDepth = try c.decodeIfPresent(PortraitDepthSettings.self, forKey: .portraitDepth) ?? PortraitDepthSettings()
+        enabledSections = try c.decodeIfPresent(SectionToggles.self, forKey: .enabledSections) ?? SectionToggles()
+        appliedPreset = try c.decodeIfPresent(AppliedPresetState.self, forKey: .appliedPreset)
+    }
+
+    public func isSectionEnabled(_ section: DevelopSection) -> Bool {
+        switch section {
+        case .presets: return enabledSections.presets
+        case .geometry: return enabledSections.geometry
+        case .portraitDepth: return portraitDepth.isEnabled
+        case .whiteBalance: return enabledSections.whiteBalance
+        case .tone: return enabledSections.tone
+        case .presence: return enabledSections.presence
+        case .toneCurve: return enabledSections.toneCurve
+        case .hsl: return enabledSections.hsl
+        case .colorGrading: return enabledSections.colorGrading
+        case .filmGrain: return enabledSections.filmGrain
+        case .masks: return enabledSections.masks
+        case .detail: return enabledSections.detail
+        case .vignette: return enabledSections.vignette
+        }
+    }
+
+    public mutating func setSectionEnabled(_ section: DevelopSection, _ enabled: Bool) {
+        switch section {
+        case .presets: togglePresetsSection(enabled)
+        case .geometry: enabledSections.geometry = enabled
+        case .portraitDepth: portraitDepth.isEnabled = enabled
+        case .whiteBalance: enabledSections.whiteBalance = enabled
+        case .tone: enabledSections.tone = enabled
+        case .presence: enabledSections.presence = enabled
+        case .toneCurve: enabledSections.toneCurve = enabled
+        case .hsl: enabledSections.hsl = enabled
+        case .colorGrading: enabledSections.colorGrading = enabled
+        case .filmGrain: enabledSections.filmGrain = enabled
+        case .masks: enabledSections.masks = enabled
+        case .detail: enabledSections.detail = enabled
+        case .vignette: enabledSections.vignette = enabled
+        }
+    }
+
+    private mutating func togglePresetsSection(_ enabled: Bool) {
+        enabledSections.presets = enabled
+        guard let ap = appliedPreset else { return }
+        let layer = enabled
+            ? RecipeSync.blendPresetLayer(from: ap.base, to: ap.target, amount: ap.amount)
+            : ap.base
+        layer.apply(to: &self)
     }
 }

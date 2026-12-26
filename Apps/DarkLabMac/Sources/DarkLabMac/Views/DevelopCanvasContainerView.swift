@@ -38,19 +38,21 @@ public struct DevelopCanvasContainerView: View {
                     panOffset: vm.panOffset,
                     showClipping: vm.showClipping,
                     isHoldingBefore: vm.isHoldingBefore,
-                    maskOverlayImage: vm.activeMaskOverlayCI
+                    maskOverlayImage: vm.activeMaskOverlayCI,
+                    viewSize: geo.size
                 )
+                .frame(width: geo.size.width, height: geo.size.height)
                 .gesture(panGesture(imageSize: imageSize, viewSize: geo.size))
                 .simultaneousGesture(magnificationGesture)
                 .onTapGesture(count: 2) {
                     if vm.isFitToWindow { vm.zoom100() } else { vm.zoomFit() }
                 }
 
-                if vm.isCropMode, imageRect.width > 10, imageRect.height > 10 {
+                if vm.isCropMode, vm.activeRecipe.enabledSections.geometry, imageRect.width > 10, imageRect.height > 10 {
                     CropOverlayView(vm: vm, imageRect: imageRect)
                 }
 
-                if !vm.isCropMode, !vm.isEyedropperActive, imageRect.width > 10, imageRect.height > 10 {
+                if vm.activeRecipe.enabledSections.masks, !vm.isCropMode, !vm.isEyedropperActive, imageRect.width > 10, imageRect.height > 10 {
                     MaskCanvasOverlayView(vm: vm, imageRect: imageRect)
                 }
 

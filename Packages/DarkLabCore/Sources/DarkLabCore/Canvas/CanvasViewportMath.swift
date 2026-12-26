@@ -14,6 +14,64 @@ public enum CropHandle: CaseIterable, Sendable {
 }
 
 public enum CanvasViewportMath {
+    public static func pixelDrawableSize(viewSize: CGSize, backingScale: Double) -> CGSize {
+        guard viewSize.width > 0, viewSize.height > 0 else { return .zero }
+        let s = max(backingScale, 1.0)
+        return CGSize(
+            width: max(1, (viewSize.width * s).rounded()),
+            height: max(1, (viewSize.height * s).rounded())
+        )
+    }
+
+    public static func displayedImageRect(
+        imageSize: CGSize,
+        viewSize: CGSize,
+        isFitToWindow: Bool,
+        zoomScale: Double,
+        panOffset: CGSize
+    ) -> CGRect {
+        guard imageSize.width > 0, imageSize.height > 0, viewSize.width > 0, viewSize.height > 0 else {
+            return .zero
+        }
+        let scale = isFitToWindow
+            ? min(viewSize.width / imageSize.width, viewSize.height / imageSize.height) * 0.94
+            : zoomScale
+        let w = imageSize.width * scale
+        let h = imageSize.height * scale
+        let x = (viewSize.width - w) * 0.5 + (isFitToWindow ? 0 : panOffset.width)
+        let y = (viewSize.height - h) * 0.5 + (isFitToWindow ? 0 : panOffset.height)
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    public static func renderTransform(
+        imageExtent: CGRect,
+        drawableSize: CGSize,
+        viewSize: CGSize,
+        isFitToWindow: Bool,
+        zoomScale: Double,
+        panOffset: CGSize
+    ) -> CGAffineTransform {
+        guard imageExtent.width > 0, imageExtent.height > 0, drawableSize.width > 0, drawableSize.height > 0 else {
+            return .identity
+        }
+        let effectiveView = (viewSize.width > 0 && viewSize.height > 0) ? viewSize : drawableSize
+        let rect = displayedImageRect(
+            imageSize: imageExtent.size,
+            viewSize: effectiveView,
+            isFitToWindow: isFitToWindow,
+            zoomScale: zoomScale,
+            panOffset: panOffset
+        )
+        let pxPerPtX = drawableSize.width / effectiveView.width
+        let pxPerPtY = drawableSize.height / effectiveView.height
+        let sx = (rect.width * pxPerPtX) / imageExtent.width
+        let sy = (rect.height * pxPerPtY) / imageExtent.height
+        let ciX = rect.minX * pxPerPtX
+        let ciY = (effectiveView.height - rect.maxY) * pxPerPtY
+        return CGAffineTransform(translationX: ciX - imageExtent.minX * sx, y: ciY - imageExtent.minY * sy)
+            .scaledBy(x: sx, y: sy)
+    }
+
     public static func clampZoom(_ scale: Double) -> Double {
         min(max(scale, 0.25), 4.0)
     }

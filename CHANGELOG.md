@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.5.0 - 2026-12-26
+
+- **Per-Block Develop On/Off Toggles (`FR-433`–`FR-437`):**
+  - Added backward-compatible `SectionToggles`, `DevelopSection` (13 adjustment blocks), `PresetLayerValues`, and `AppliedPresetState` to `EditRecipe`.
+  - Wired compact `.mini` toggle switches into every Develop adjustment card header in `InspectorView` (`Presets`, `Crop & Geometry`, `Portrait Depth`, `White Balance`, `Basic Tone`, `Presence`, `Tone Curve`, `8-Band HSL Mixer`, `Color Grading`, `Organic Film Grain`, `Local & Semantic Masks`, `Detail & De-Smartphone`, `Vignette`), dimming and disabling controls while preserving slider values when toggled off.
+  - Updated `RenderPipeline.render` to bypass disabled stages non-destructively across live preview, histogram, AI phases, Apple Photos save-back, and export.
+  - Implemented reversible `Presets` toggle via `AppliedPresetState` + `RecipeSync.blendPresetLayer`, tool-mode cleanup on disable, and linear per-action history entries (`Enable <Block>` / `Disable <Block>`).
+- **Window-Resize Aspect-Ratio Distortion Fix (`FR-438`–`FR-439`):**
+  - Introduced `DarkLabMTKView` (`autoResizeDrawable = false`, `enableSetNeedsDisplay = true`) synchronizing `drawableSize` across `setFrameSize`, `layout`, `viewDidMoveToWindow`, `viewDidChangeBackingProperties`, `viewDidEndLiveResize`, and SwiftUI `updateNSView` size changes.
+  - Added `CanvasViewportMath.pixelDrawableSize` and `CanvasViewportMath.renderTransform`, rendering against actual `drawable.texture` dimensions so resizing the window to any aspect ratio never stretches or distorts the displayed photo.
+
 ## 2.4.0 - 2026-12-26
 
 - **Sequential Phase-on-Phase Image Processing (`FR-426`–`FR-428`):**

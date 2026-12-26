@@ -10,18 +10,19 @@ public enum RenderPipeline {
         depthDisparity: CIImage? = nil,
         interactivePreview: Bool = false
     ) -> CIImage {
-        var img = GeometryStage.apply(input, geometry: recipe.geometry)
+        let on = recipe.enabledSections
+        var img = on.geometry ? GeometryStage.apply(input, geometry: recipe.geometry) : input
         img = PortraitDepthStage.apply(img, depthDisparity: depthDisparity, settings: recipe.portraitDepth)
-        img = WhiteBalanceStage.apply(img, wb: recipe.wb)
-        img = BasicToneStage.apply(img, tone: recipe.tone)
-        img = PresenceStage.apply(img, presence: recipe.presence)
-        img = ToneCurveStage.apply(img, curve: recipe.toneCurve)
-        img = HSLMixerStage.apply(img, hsl: recipe.hsl)
-        img = ColorGradingStage.apply(img, grading: recipe.colorGrading)
-        img = MaskCompositeStage.apply(img, masks: recipe.masks, resolvedMasks: resolvedMasks)
-        img = DetailStage.apply(img, detail: recipe.detail, interactivePreview: interactivePreview)
-        img = VignetteStage.apply(img, vignette: recipe.vignette)
-        img = FilmGrainStage.apply(img, settings: recipe.filmGrain)
+        if on.whiteBalance { img = WhiteBalanceStage.apply(img, wb: recipe.wb) }
+        if on.tone { img = BasicToneStage.apply(img, tone: recipe.tone) }
+        if on.presence { img = PresenceStage.apply(img, presence: recipe.presence) }
+        if on.toneCurve { img = ToneCurveStage.apply(img, curve: recipe.toneCurve) }
+        if on.hsl { img = HSLMixerStage.apply(img, hsl: recipe.hsl) }
+        if on.colorGrading { img = ColorGradingStage.apply(img, grading: recipe.colorGrading) }
+        if on.masks { img = MaskCompositeStage.apply(img, masks: recipe.masks, resolvedMasks: resolvedMasks) }
+        if on.detail { img = DetailStage.apply(img, detail: recipe.detail, interactivePreview: interactivePreview) }
+        if on.vignette { img = VignetteStage.apply(img, vignette: recipe.vignette) }
+        if on.filmGrain { img = FilmGrainStage.apply(img, settings: recipe.filmGrain) }
         return img
     }
 }
