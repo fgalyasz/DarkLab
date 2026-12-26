@@ -16,6 +16,7 @@ public struct InspectorView: View {
             VStack(spacing: 10) {
                 aiQuickCard
                 presetsCard
+                straightenCard
                 geometryCard
                 portraitDepthCard
                 whiteBalanceCard
@@ -62,6 +63,61 @@ public struct InspectorView: View {
         }
     }
 
+    private var straightenCard: some View {
+        card("Straighten", section: .straighten, mlAction: { Task { await vm.runAutoStraighten() } }) {
+            HStack(spacing: 4) {
+                Toggle(isOn: $vm.isStraightenMode) {
+                    Label("Level Tool", systemImage: "level")
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                Button("-0.5°") { vm.nudgeStraighten(by: -0.5) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("+0.5°") { vm.nudgeStraighten(by: 0.5) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Spacer()
+                Button("Reset") { vm.resetStraighten() }
+                    .controlSize(.small)
+            }
+            straightenSliderRow
+        }
+    }
+
+    private var straightenSliderRow: some View {
+        VStack(spacing: 2) {
+            HStack {
+                Text("Angle")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .help("Double-click to reset")
+                    .onTapGesture(count: 2) { vm.resetStraighten() }
+                Spacer()
+                Text(String(format: "%+.1f°", vm.activeRecipe.geometry.straightenAngle))
+                    .font(.caption2.monospaced())
+            }
+            Slider(
+                value: Binding(
+                    get: { vm.activeRecipe.geometry.straightenAngle },
+                    set: { vm.setStraightenAngle($0, commit: false) }
+                ),
+                in: StraightenMath.angleRange,
+                onEditingChanged: { editing in
+                    vm.isAdjustingStraightenSlider = editing
+                    if !editing {
+                        vm.commitRecipeAction(
+                            label: "Straighten",
+                            detail: String(format: "%+.1f°", vm.activeRecipe.geometry.straightenAngle),
+                            actionKind: .straighten
+                        )
+                    }
+                }
+            )
+            .controlSize(.mini)
+        }
+    }
+
     private var geometryCard: some View {
         card("Crop & Geometry", section: .geometry) {
             HStack(spacing: 6) {
@@ -87,7 +143,6 @@ public struct InspectorView: View {
                 Button("Reset") { vm.resetGeometry() }
                     .controlSize(.small)
             }
-            sliderRow("Straighten", value: binding(\.geometry.straightenAngle), range: -45...45, defaultVal: 0, format: "%.1f°", actionKind: .geometry)
             sliderRow("Vertical Persp", value: binding(\.geometry.verticalPerspective), range: -1...1, defaultVal: 0, actionKind: .geometry)
             sliderRow("Horizontal Persp", value: binding(\.geometry.horizontalPerspective), range: -1...1, defaultVal: 0, actionKind: .geometry)
             HStack(spacing: 6) {

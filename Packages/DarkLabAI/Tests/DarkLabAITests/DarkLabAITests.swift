@@ -90,4 +90,34 @@ final class DarkLabAITests: XCTestCase {
         let brightStats = SceneStatsExtractor.extract(from: brightCG)
         XCTAssertGreaterThan(brightStats.brightToneRatio, 0.90)
     }
+
+    func testHorizonStraightenDetectorDetectsAndLevelsTiltedHorizon() throws {
+        let uniform = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5, alpha: 1))
+            .cropped(to: CGRect(x: 0, y: 0, width: 128, height: 128))
+        let uniformCG = try XCTUnwrap(MetalKernelLibrary.shared.ciContext.createCGImage(uniform, from: uniform.extent))
+        XCTAssertNil(HorizonStraightenDetector.detectAngle(in: uniformCG))
+
+        let ext = CGRect(x: 0, y: 0, width: 320, height: 240)
+        let sky = CIImage(color: CIColor(red: 0.35, green: 0.60, blue: 0.92, alpha: 1))
+            .cropped(to: CGRect(x: -100, y: 120, width: 520, height: 220))
+        let ground = CIImage(color: CIColor(red: 0.20, green: 0.35, blue: 0.16, alpha: 1))
+            .cropped(to: CGRect(x: -100, y: -100, width: 520, height: 220))
+        let scene = sky.composited(over: ground)
+        let rad = 8.0 * Double.pi / 180.0
+        let tilted = scene.transformed(
+            by: CGAffineTransform(translationX: 160, y: 120)
+                .rotated(by: rad)
+                .translatedBy(x: -160, y: -120)
+        ).cropped(to: ext)
+        let tiltedCG = try XCTUnwrap(MetalKernelLibrary.shared.ciContext.createCGImage(tilted, from: ext))
+        let detected = try XCTUnwrap(HorizonStraightenDetector.detectAngle(in: tiltedCG))
+        XCTAssertGreaterThan(abs(detected), 3.0)
+
+        var geo = GeometrySettings()
+        geo.straightenAngle = detected
+        let leveled = GeometryStage.apply(tilted, geometry: geo, applyStraighten: true, applyCropAndTransform: false)
+        let leveledCG = try XCTUnwrap(MetalKernelLibrary.shared.ciContext.createCGImage(leveled, from: leveled.extent))
+        let residual = HorizonStraightenDetector.detectAngle(in: leveledCG) ?? 0
+        XCTAssertLessThan(abs(residual), 2.5)
+    }
 }

@@ -5,7 +5,7 @@ import SwiftUI
 public struct SelectivePasteSheet: View {
     @Bindable var vm: StudioViewModel
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedGroups: Set<RecipeGroup> = Set(RecipeGroup.allCases.filter { $0 != .geometry })
+    @State private var selectedGroups: Set<RecipeGroup> = Set(RecipeGroup.allCases.filter { $0 != .geometry && $0 != .straighten })
 
     public init(vm: StudioViewModel) { self.vm = vm }
 
@@ -54,6 +54,7 @@ public struct SelectivePasteSheet: View {
         case .hsl: return "8-Band HSL"
         case .colorGrading: return "Color Grading"
         case .detail: return "Detail & NR"
+        case .straighten: return "Straighten"
         case .geometry: return "Crop & Geometry"
         case .masks: return "Local Masks"
         case .vignette: return "Vignette"

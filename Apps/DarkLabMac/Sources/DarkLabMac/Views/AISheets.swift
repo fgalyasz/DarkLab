@@ -312,6 +312,8 @@ public struct BatchCropSheet: View {
                     levelHorizon: levelHorizon,
                     preserving: recipe.geometry
                 )
+                recipe.enabledSections.geometry = true
+                if levelHorizon { recipe.enabledSections.straighten = true }
                 vm.recordBatchEdit(
                     for: asset.id,
                     recipe: recipe,

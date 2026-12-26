@@ -52,11 +52,17 @@ public struct DevelopCanvasContainerView: View {
                     CropOverlayView(vm: vm, imageRect: imageRect)
                 }
 
-                if vm.activeRecipe.enabledSections.masks, !vm.isCropMode, !vm.isEyedropperActive, imageRect.width > 10, imageRect.height > 10 {
+                if (vm.isStraightenMode || vm.isAdjustingStraightenSlider),
+                   vm.activeRecipe.enabledSections.straighten,
+                   imageRect.width > 10, imageRect.height > 10 {
+                    StraightenOverlayView(vm: vm, imageRect: imageRect)
+                }
+
+                if vm.activeRecipe.enabledSections.masks, !vm.isCropMode, !vm.isStraightenMode, !vm.isEyedropperActive, imageRect.width > 10, imageRect.height > 10 {
                     MaskCanvasOverlayView(vm: vm, imageRect: imageRect)
                 }
 
-                if vm.activeRecipe.portraitDepth.isEnabled, !vm.isCropMode, !vm.isEyedropperActive, imageRect.width > 10, imageRect.height > 10 {
+                if vm.activeRecipe.portraitDepth.isEnabled, !vm.isCropMode, !vm.isStraightenMode, !vm.isEyedropperActive, imageRect.width > 10, imageRect.height > 10 {
                     PortraitFocusOverlayView(vm: vm, imageRect: imageRect)
                 }
 
@@ -82,7 +88,7 @@ public struct DevelopCanvasContainerView: View {
     private func panGesture(imageSize: CGSize, viewSize: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 2)
             .onChanged { value in
-                guard !vm.isFitToWindow, !vm.isCropMode, !vm.isEyedropperActive else { return }
+                guard !vm.isFitToWindow, !vm.isCropMode, !vm.isStraightenMode, !vm.isEyedropperActive else { return }
                 let start = dragStartPan ?? vm.panOffset
                 if dragStartPan == nil { dragStartPan = start }
                 let raw = CGSize(width: start.width + value.translation.width, height: start.height + value.translation.height)

@@ -308,6 +308,7 @@ final class DarkLabRenderTests: XCTestCase {
         let identityData = try PrintExporter.renderData(input, recipe: .identity, format: .png)
 
         let cases: [(DevelopSection, (inout EditRecipe) -> Void)] = [
+            (.straighten, { $0.geometry.straightenAngle = 8.0 }),
             (.geometry, { $0.geometry.cropRect = CropRect(x: 0.1, y: 0.1, width: 0.7, height: 0.7) }),
             (.portraitDepth, { $0.portraitDepth = PortraitDepthSettings(isEnabled: true, aperture: 1.4, focusPointX: 0.2, focusPointY: 0.2) }),
             (.whiteBalance, { $0.wb.temp = 7800; $0.wb.tint = 20 }),
@@ -333,6 +334,34 @@ final class DarkLabRenderTests: XCTestCase {
             let offData = try PrintExporter.renderData(input, recipe: recipe, format: .png)
             XCTAssertEqual(offData, identityData, "Section \(section) OFF should bypass output")
         }
+    }
+
+    func testStandaloneStraightenAndCropToggleIndependentlyWithoutBlackCorners() {
+        let input = patternedImage(width: 120, height: 80)
+        var recipe = EditRecipe.identity
+        recipe.geometry.straightenAngle = 12.0
+        recipe.geometry.cropRect = CropRect(x: 0.1, y: 0.1, width: 0.75, height: 0.75)
+
+        recipe.enabledSections.straighten = true
+        recipe.enabledSections.geometry = false
+        let straightOnly = RenderPipeline.render(input, recipe: recipe)
+        XCTAssertEqual(Int(straightOnly.extent.width), 120)
+        XCTAssertEqual(Int(straightOnly.extent.height), 80)
+        let corner = PixelColorSampler.sampleSRGB(from: straightOnly, normalizedPoint: CGPoint(x: 0.02, y: 0.02))
+        XCTAssertGreaterThan((corner?.0 ?? 0) + (corner?.1 ?? 0) + (corner?.2 ?? 0), 0.25)
+
+        recipe.enabledSections.straighten = false
+        recipe.enabledSections.geometry = true
+        let cropOnly = RenderPipeline.render(input, recipe: recipe)
+        XCTAssertEqual(Int(cropOnly.extent.width), 90)
+        XCTAssertEqual(Int(cropOnly.extent.height), 60)
+
+        recipe.enabledSections.straighten = true
+        let both = RenderPipeline.render(input, recipe: recipe)
+        XCTAssertEqual(Int(both.extent.width), 90)
+        XCTAssertEqual(Int(both.extent.height), 60)
+        let bothCorner = PixelColorSampler.sampleSRGB(from: both, normalizedPoint: CGPoint(x: 0.02, y: 0.02))
+        XCTAssertGreaterThan((bothCorner?.0 ?? 0) + (bothCorner?.1 ?? 0) + (bothCorner?.2 ?? 0), 0.25)
     }
 
     private func renderSRGBBytes(_ image: CIImage, recipe: EditRecipe) -> [UInt8] {

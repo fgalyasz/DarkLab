@@ -617,6 +617,7 @@ public struct PortraitDepthSettings: Codable, Equatable, Sendable {
 
 public enum DevelopSection: String, CaseIterable, Codable, Equatable, Sendable {
     case presets
+    case straighten
     case geometry
     case portraitDepth
     case whiteBalance
@@ -633,6 +634,7 @@ public enum DevelopSection: String, CaseIterable, Codable, Equatable, Sendable {
     public var displayName: String {
         switch self {
         case .presets: return "Presets"
+        case .straighten: return "Straighten"
         case .geometry: return "Crop & Geometry"
         case .portraitDepth: return "Portrait Depth"
         case .whiteBalance: return "White Balance"
@@ -651,6 +653,7 @@ public enum DevelopSection: String, CaseIterable, Codable, Equatable, Sendable {
     public var actionKind: EditActionKind {
         switch self {
         case .presets: return .preset
+        case .straighten: return .straighten
         case .geometry: return .geometry
         case .portraitDepth: return .portraitDepth
         case .whiteBalance: return .whiteBalance
@@ -669,6 +672,7 @@ public enum DevelopSection: String, CaseIterable, Codable, Equatable, Sendable {
 
 public struct SectionToggles: Codable, Equatable, Sendable {
     public var presets: Bool
+    public var straighten: Bool
     public var geometry: Bool
     public var whiteBalance: Bool
     public var tone: Bool
@@ -683,6 +687,7 @@ public struct SectionToggles: Codable, Equatable, Sendable {
 
     public init(
         presets: Bool = true,
+        straighten: Bool = true,
         geometry: Bool = true,
         whiteBalance: Bool = true,
         tone: Bool = true,
@@ -696,6 +701,7 @@ public struct SectionToggles: Codable, Equatable, Sendable {
         vignette: Bool = true
     ) {
         self.presets = presets
+        self.straighten = straighten
         self.geometry = geometry
         self.whiteBalance = whiteBalance
         self.tone = tone
@@ -712,6 +718,7 @@ public struct SectionToggles: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         presets = try c.decodeIfPresent(Bool.self, forKey: .presets) ?? true
+        straighten = try c.decodeIfPresent(Bool.self, forKey: .straighten) ?? true
         geometry = try c.decodeIfPresent(Bool.self, forKey: .geometry) ?? true
         whiteBalance = try c.decodeIfPresent(Bool.self, forKey: .whiteBalance) ?? true
         tone = try c.decodeIfPresent(Bool.self, forKey: .tone) ?? true
@@ -885,6 +892,7 @@ public struct EditRecipe: Codable, Equatable, Sendable {
     public func isSectionEnabled(_ section: DevelopSection) -> Bool {
         switch section {
         case .presets: return enabledSections.presets
+        case .straighten: return enabledSections.straighten
         case .geometry: return enabledSections.geometry
         case .portraitDepth: return portraitDepth.isEnabled
         case .whiteBalance: return enabledSections.whiteBalance
@@ -903,6 +911,7 @@ public struct EditRecipe: Codable, Equatable, Sendable {
     public mutating func setSectionEnabled(_ section: DevelopSection, _ enabled: Bool) {
         switch section {
         case .presets: togglePresetsSection(enabled)
+        case .straighten: enabledSections.straighten = enabled
         case .geometry: enabledSections.geometry = enabled
         case .portraitDepth: portraitDepth.isEnabled = enabled
         case .whiteBalance: enabledSections.whiteBalance = enabled
