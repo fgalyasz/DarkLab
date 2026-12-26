@@ -286,4 +286,27 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertEqual(roundTrip.brushStrokes.count, 1)
         XCTAssertEqual(roundTrip.brushStrokes[0].points.count, 2)
     }
+
+    func testUserPresetStoreRoundTripAndRecipeSyncBlend() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("darklab-preset-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let store = UserPresetStore(directoryURL: tmp)
+        XCTAssertFalse(UserPresetStore.builtInPresets.isEmpty)
+
+        var r = EditRecipe.identity
+        r.tone.exposure = 1.0
+        r.hsl.orange.saturation = 0.6
+        r.colorGrading.shadows = ColorWheel(hue: 200, saturation: 0.4, luminance: 0.2)
+        let custom = UserPreset(name: "Test Preset", recipe: r)
+        try store.saveUserPresets(UserPresetStore.builtInPresets + [custom])
+
+        let loaded = store.loadUserPresets()
+        XCTAssertEqual(loaded.count, 1)
+        XCTAssertEqual(loaded[0].name, "Test Preset")
+
+        let half = RecipeSync.blend(from: .identity, to: r, amount: 0.5)
+        XCTAssertEqual(half.tone.exposure, 0.5, accuracy: 0.001)
+        XCTAssertEqual(half.hsl.orange.saturation, 0.3, accuracy: 0.001)
+        XCTAssertEqual(half.colorGrading.shadows.saturation, 0.2, accuracy: 0.001)
+    }
 }

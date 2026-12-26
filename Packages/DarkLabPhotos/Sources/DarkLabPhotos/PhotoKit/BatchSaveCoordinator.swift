@@ -17,11 +17,21 @@ public struct BatchSaveProgress: Equatable, Sendable {
     public let completed: Int
     public let total: Int
     public var fraction: Double { total > 0 ? Double(completed) / Double(total) : 1.0 }
+
+    public init(completed: Int, total: Int) {
+        self.completed = completed
+        self.total = total
+    }
 }
 
 public struct BatchSaveSummary: Equatable, Sendable {
     public let succeededIds: [String]
     public let failedIds: [String: String]
+
+    public init(succeededIds: [String], failedIds: [String: String]) {
+        self.succeededIds = succeededIds
+        self.failedIds = failedIds
+    }
 }
 
 public enum BatchSaveCoordinator {
