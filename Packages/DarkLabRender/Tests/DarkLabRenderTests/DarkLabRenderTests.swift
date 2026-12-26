@@ -289,4 +289,47 @@ final class DarkLabRenderTests: XCTestCase {
         XCTAssertNotNil(leftAtRightEdge)
         XCTAssertNotNil(rightAtRightEdge)
     }
+
+    private func patternedImage(width: Int = 64, height: Int = 64) -> CIImage {
+        let base = CIImage(color: CIColor(red: 0.65, green: 0.40, blue: 0.25, alpha: 1.0))
+            .cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
+        let checker = CIFilter(name: "CICheckerboardGenerator", parameters: [
+            "inputColor0": CIColor(red: 0.72, green: 0.46, blue: 0.28, alpha: 1),
+            "inputColor1": CIColor(red: 0.22, green: 0.36, blue: 0.58, alpha: 1),
+            "inputWidth": 8.0
+        ])?.outputImage?.cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
+        return checker ?? base
+    }
+
+    func testEveryDevelopSectionToggleBypassesItsRenderStage() throws {
+        let input = patternedImage(width: 64, height: 64)
+        let identityData = try PrintExporter.renderData(input, recipe: .identity, format: .png)
+
+        let cases: [(DevelopSection, (inout EditRecipe) -> Void)] = [
+            (.geometry, { $0.geometry.cropRect = CropRect(x: 0.1, y: 0.1, width: 0.7, height: 0.7) }),
+            (.portraitDepth, { $0.portraitDepth = PortraitDepthSettings(isEnabled: true, aperture: 1.4, focusPointX: 0.2, focusPointY: 0.2) }),
+            (.whiteBalance, { $0.wb.temp = 7800; $0.wb.tint = 20 }),
+            (.tone, { $0.tone.exposure = 0.8 }),
+            (.presence, { $0.presence.saturation = 0.65; $0.presence.clarity = 0.5 }),
+            (.toneCurve, { $0.toneCurve.rgbPoints = [CurvePoint(x: 0, y: 0), CurvePoint(x: 0.5, y: 0.8), CurvePoint(x: 1, y: 1)] }),
+            (.hsl, { $0.hsl.orange = HSLBand(hue: 0.4, saturation: 0.6, luminance: 0.2) }),
+            (.colorGrading, { $0.colorGrading.global = ColorWheel(hue: 220, saturation: 0.6, luminance: 0) }),
+            (.masks, { $0.masks = [LocalMask(kind: .radialGradient, name: "R", exposure: 1.2)] }),
+            (.detail, { $0.detail.sharpening = 0.9 }),
+            (.vignette, { $0.vignette.amount = -0.8 }),
+            (.filmGrain, { $0.filmGrain = FilmGrainSettings(amount: 0.8, size: 0.5, roughness: 0.6, seed: 11) })
+        ]
+
+        for (section, mutate) in cases {
+            var recipe = EditRecipe.identity
+            mutate(&recipe)
+            recipe.setSectionEnabled(section, true)
+            let onData = try PrintExporter.renderData(input, recipe: recipe, format: .png)
+            XCTAssertNotEqual(onData, identityData, "Section \(section) ON should affect output")
+
+            recipe.setSectionEnabled(section, false)
+            let offData = try PrintExporter.renderData(input, recipe: recipe, format: .png)
+            XCTAssertEqual(offData, identityData, "Section \(section) OFF should bypass output")
+        }
+    }
 }

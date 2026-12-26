@@ -66,7 +66,13 @@ public final class StudioViewModel {
     public var zoomScale: Double = 1.0
     public var panOffset: CGSize = .zero
     public var isCropMode = false {
-        didSet { reRenderActive() }
+        didSet {
+            if isCropMode && !activeRecipe.enabledSections.geometry {
+                setSectionEnabled(.geometry, true)
+            } else {
+                reRenderActive()
+            }
+        }
     }
     public var isEyedropperActive = false
     public var isPickingPortraitFocus = false
@@ -313,6 +319,7 @@ public final class StudioViewModel {
             }
         }
         loadedAssetId = asset.id
+        syncPresetUIFromActiveRecipe()
         resolveMasksIfNeeded(for: asset.id)
         reRenderActive()
     }
@@ -400,8 +407,9 @@ public final class StudioViewModel {
         actionKind: EditActionKind = .adjustment
     ) {
         let prevGeo = recipesByAssetId[assetId]?.geometry
+        let prevGeoEnabled = recipesByAssetId[assetId]?.enabledSections.geometry
         recipesByAssetId[assetId] = recipe
-        if prevGeo != recipe.geometry {
+        if prevGeo != recipe.geometry || prevGeoEnabled != recipe.enabledSections.geometry {
             resolvedMasksByAssetId[assetId] = nil
         }
         var stack = historyByAssetId[assetId] ?? EditHistoryStack(initial: .identity, label: "Original")
@@ -435,8 +443,9 @@ public final class StudioViewModel {
             flushPendingHistory()
         }
         let prevGeo = recipesByAssetId[id]?.geometry
+        let prevGeoEnabled = recipesByAssetId[id]?.enabledSections.geometry
         recipesByAssetId[id] = recipe
-        if prevGeo != recipe.geometry {
+        if prevGeo != recipe.geometry || prevGeoEnabled != recipe.enabledSections.geometry {
             resolvedMasksByAssetId[id] = nil
             resolveMasksIfNeeded(for: id)
         }
@@ -478,8 +487,9 @@ public final class StudioViewModel {
     ) {
         guard let id = activeAssetId else { return }
         let prevGeo = recipesByAssetId[id]?.geometry
+        let prevGeoEnabled = recipesByAssetId[id]?.enabledSections.geometry
         recipesByAssetId[id] = recipe
-        if prevGeo != recipe.geometry {
+        if prevGeo != recipe.geometry || prevGeoEnabled != recipe.enabledSections.geometry {
             resolvedMasksByAssetId[id] = nil
             resolveMasksIfNeeded(for: id)
         }
@@ -522,9 +532,29 @@ public final class StudioViewModel {
         reRenderActive()
     }
 
+    public func setSectionEnabled(_ section: DevelopSection, _ enabled: Bool) {
+        var r = activeRecipe
+        guard r.isSectionEnabled(section) != enabled else { return }
+        r.setSectionEnabled(section, enabled)
+        if !enabled {
+            if section == .geometry { isCropMode = false }
+            if section == .whiteBalance { isEyedropperActive = false }
+            if section == .portraitDepth { isPickingPortraitFocus = false }
+        }
+        updateRecipe(
+            r,
+            label: "\(enabled ? "Enable" : "Disable") \(section.displayName)",
+            detail: enabled ? "On" : "Off",
+            actionKind: section.actionKind,
+            recordHistoryNow: true
+        )
+        if section == .presets { syncPresetUIFromActiveRecipe() }
+    }
+
     public func addMask(_ kind: SemanticMaskKind, name: String) {
         guard let id = activeAssetId else { return }
         var r = activeRecipe
+        r.enabledSections.masks = true
         let mask = LocalMask(kind: kind, name: name, exposure: 0.35)
         r.masks.append(mask)
         selectedMaskId = mask.id
@@ -582,8 +612,9 @@ public final class StudioViewModel {
               let source else {
             return
         }
+        let geoEnabled = recipesByAssetId[assetId]?.enabledSections.geometry ?? true
         let geometry = recipesByAssetId[assetId]?.geometry ?? GeometrySettings()
-        let aligned = GeometryStage.apply(source, geometry: geometry)
+        let aligned = geoEnabled ? GeometryStage.apply(source, geometry: geometry) : source
         guard let cg = MetalKernelLibrary.shared.ciContext.createCGImage(aligned, from: aligned.extent),
               let generated = SemanticMaskGenerator.generateMask(for: mask.kind, in: cg) else {
             return
@@ -605,7 +636,8 @@ public final class StudioViewModel {
         let masks = activeAssetId.flatMap { resolvedMasksByAssetId[$0] } ?? [:]
         let out = RenderPipeline.render(src, recipe: activeRecipe, resolvedMasks: masks, depthDisparity: activeDepthDisparityCI, interactivePreview: true)
         renderedCI = out
-        if showMaskOverlay, let selId = selectedMaskId ?? activeRecipe.masks.first?.id,
+        if showMaskOverlay && activeRecipe.enabledSections.masks,
+           let selId = selectedMaskId ?? activeRecipe.masks.first?.id,
            let mask = activeRecipe.masks.first(where: { $0.id == selId }) {
             activeMaskOverlayCI = MaskCompositeStage.redOverlay(for: mask, resolvedMasks: masks, extent: out.extent)
         } else {
@@ -657,6 +689,7 @@ public final class StudioViewModel {
         guard let src = renderedCI ?? activePreviewCI ?? activeOriginalCI,
               let rgb = PixelColorSampler.sampleSRGB(from: src, normalizedPoint: normalizedPoint) else { return }
         var r = activeRecipe
+        r.enabledSections.whiteBalance = true
         r.wb = WhiteBalanceSampler.solveTempTint(r: rgb.0, g: rgb.1, b: rgb.2, current: r.wb)
         isEyedropperActive = false
         updateRecipe(
@@ -671,6 +704,7 @@ public final class StudioViewModel {
 
     public func rotate90(clockwise: Bool) {
         var r = activeRecipe
+        r.enabledSections.geometry = true
         let delta = clockwise ? 90 : 270
         r.geometry.rotation90 = (r.geometry.rotation90 + delta) % 360
         updateRecipe(r, label: clockwise ? "Rotate Right" : "Rotate Left", recordHistoryNow: true)
@@ -678,18 +712,21 @@ public final class StudioViewModel {
 
     public func flipHorizontal() {
         var r = activeRecipe
+        r.enabledSections.geometry = true
         r.geometry.flipHorizontal.toggle()
         updateRecipe(r, label: "Flip Horizontal", recordHistoryNow: true)
     }
 
     public func flipVertical() {
         var r = activeRecipe
+        r.enabledSections.geometry = true
         r.geometry.flipVertical.toggle()
         updateRecipe(r, label: "Flip Vertical", recordHistoryNow: true)
     }
 
     public func resetGeometry() {
         var r = activeRecipe
+        r.enabledSections.geometry = true
         r.geometry = GeometrySettings()
         updateRecipe(r, label: "Reset Crop & Geometry", recordHistoryNow: true)
     }
@@ -721,9 +758,11 @@ public final class StudioViewModel {
         flushPendingHistory()
         guard let id = activeAssetId, var stack = historyByAssetId[id], let prev = stack.undo() else { return }
         let prevGeo = recipesByAssetId[id]?.geometry
+        let prevGeoEnabled = recipesByAssetId[id]?.enabledSections.geometry
         historyByAssetId[id] = stack
         recipesByAssetId[id] = prev
-        if prevGeo != prev.geometry { resolvedMasksByAssetId[id] = nil }
+        if prevGeo != prev.geometry || prevGeoEnabled != prev.enabledSections.geometry { resolvedMasksByAssetId[id] = nil }
+        syncPresetUIFromActiveRecipe()
         persistHistoryStep(for: id)
         resolveMasksIfNeeded(for: id)
         reRenderActive()
@@ -733,9 +772,11 @@ public final class StudioViewModel {
         flushPendingHistory()
         guard let id = activeAssetId, var stack = historyByAssetId[id], let next = stack.redo() else { return }
         let prevGeo = recipesByAssetId[id]?.geometry
+        let prevGeoEnabled = recipesByAssetId[id]?.enabledSections.geometry
         historyByAssetId[id] = stack
         recipesByAssetId[id] = next
-        if prevGeo != next.geometry { resolvedMasksByAssetId[id] = nil }
+        if prevGeo != next.geometry || prevGeoEnabled != next.enabledSections.geometry { resolvedMasksByAssetId[id] = nil }
+        syncPresetUIFromActiveRecipe()
         persistHistoryStep(for: id)
         resolveMasksIfNeeded(for: id)
         reRenderActive()
@@ -746,6 +787,7 @@ public final class StudioViewModel {
             resolvedMasksByAssetId[id] = nil
         }
         updateRecipe(.identity, label: "Reset", recordHistoryNow: true)
+        syncPresetUIFromActiveRecipe()
     }
 
     public func copyActiveRecipe() {
@@ -797,7 +839,15 @@ public final class StudioViewModel {
 
     public func applyPreset(_ preset: UserPreset) {
         let base = activeRecipe
-        let composed = RecipeSync.applyPreset(preset.recipe, onto: base)
+        var composed = RecipeSync.applyPreset(preset.recipe, onto: base)
+        composed.enabledSections.presets = true
+        composed.appliedPreset = AppliedPresetState(
+            presetId: preset.id,
+            presetName: preset.name,
+            amount: 1.0,
+            base: PresetLayerValues(from: base),
+            target: PresetLayerValues(from: composed)
+        )
         activePresetId = preset.id
         presetBaseRecipe = base
         presetTargetRecipe = composed
@@ -808,9 +858,28 @@ public final class StudioViewModel {
     public func updatePresetAmount(_ amount: Double) {
         let clamped = min(max(amount, 0), 1)
         presetAmount = clamped
+        if var ap = activeRecipe.appliedPreset {
+            var r = activeRecipe
+            ap.amount = clamped
+            r.appliedPreset = ap
+            r.enabledSections.presets = true
+            RecipeSync.blendPresetLayer(from: ap.base, to: ap.target, amount: clamped).apply(to: &r)
+            previewRecipe(r)
+            return
+        }
         guard let base = presetBaseRecipe, let target = presetTargetRecipe else { return }
         let blended = RecipeSync.blend(from: base, to: target, amount: clamped)
         previewRecipe(blended)
+    }
+
+    private func syncPresetUIFromActiveRecipe() {
+        if let ap = activeRecipe.appliedPreset {
+            activePresetId = ap.presetId
+            presetAmount = ap.amount
+        } else if activeRecipe == .identity {
+            activePresetId = nil
+            presetAmount = 1.0
+        }
     }
 
     public func commitPresetAmount() {
@@ -824,9 +893,11 @@ public final class StudioViewModel {
         guard let id = activeAssetId, var stack = historyByAssetId[id],
               let recipe = stack.jump(to: index) else { return }
         let prevGeo = recipesByAssetId[id]?.geometry
+        let prevGeoEnabled = recipesByAssetId[id]?.enabledSections.geometry
         historyByAssetId[id] = stack
         recipesByAssetId[id] = recipe
-        if prevGeo != recipe.geometry { resolvedMasksByAssetId[id] = nil }
+        if prevGeo != recipe.geometry || prevGeoEnabled != recipe.enabledSections.geometry { resolvedMasksByAssetId[id] = nil }
+        syncPresetUIFromActiveRecipe()
         persistHistoryStep(for: id)
         resolveMasksIfNeeded(for: id)
         reRenderActive()
@@ -847,6 +918,7 @@ public final class StudioViewModel {
 
     public func restoreSnapshot(_ snapshot: EditSnapshot) {
         updateRecipe(snapshot.recipe, label: "Snapshot: \(snapshot.name)", recordHistoryNow: true)
+        syncPresetUIFromActiveRecipe()
     }
 
     public func deleteSnapshot(id snapId: UUID) {
@@ -994,7 +1066,12 @@ public final class StudioViewModel {
             if let cg = await loadCurrentRenderedCGImage(for: asset) {
                 let stats = SceneStatsExtractor.extract(from: cg)
                 let base = recipesByAssetId[asset.id] ?? .identity
-                let solved = AIAutoDevelopSolver.solve(stats: stats, baseRecipe: base, naturalCamera: naturalCamera, strength: 1.0)
+                var solved = AIAutoDevelopSolver.solve(stats: stats, baseRecipe: base, naturalCamera: naturalCamera, strength: 1.0)
+                solved.enabledSections.whiteBalance = true
+                solved.enabledSections.tone = true
+                solved.enabledSections.presence = true
+                solved.enabledSections.hsl = true
+                solved.enabledSections.filmGrain = true
                 recordBatchEdit(
                     for: asset.id,
                     recipe: solved,
@@ -1022,7 +1099,8 @@ public final class StudioViewModel {
             if let cg = await loadCurrentRenderedCGImage(for: asset) {
                 let stats = SceneStatsExtractor.extract(from: cg)
                 let base = recipesByAssetId[asset.id] ?? .identity
-                let solved = AIAutoDevelopSolver.solveWhiteBalance(stats: stats, baseRecipe: base)
+                var solved = AIAutoDevelopSolver.solveWhiteBalance(stats: stats, baseRecipe: base)
+                solved.enabledSections.whiteBalance = true
                 recordBatchEdit(
                     for: asset.id,
                     recipe: solved,
@@ -1045,7 +1123,8 @@ public final class StudioViewModel {
             if let cg = await loadCurrentRenderedCGImage(for: asset) {
                 let stats = SceneStatsExtractor.extract(from: cg)
                 let base = recipesByAssetId[asset.id] ?? .identity
-                let solved = AIAutoDevelopSolver.solveBasicTone(stats: stats, baseRecipe: base)
+                var solved = AIAutoDevelopSolver.solveBasicTone(stats: stats, baseRecipe: base)
+                solved.enabledSections.tone = true
                 recordBatchEdit(
                     for: asset.id,
                     recipe: solved,
