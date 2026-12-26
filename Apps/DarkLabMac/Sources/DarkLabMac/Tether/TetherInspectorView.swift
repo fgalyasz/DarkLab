@@ -37,10 +37,11 @@ public struct TetherInspectorView: View {
                 Divider()
                 captureAndSaveSection
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
+            .frame(width: 296, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
         }
-        .frame(width: 320)
+        .frame(width: 328)
         .clipped()
         .background(Color(red: 0.11, green: 0.11, blue: 0.13))
     }
@@ -51,7 +52,7 @@ public struct TetherInspectorView: View {
                 Circle()
                     .fill(tetherVM.sourceKind == .disconnected ? Color.gray : Color.green)
                     .frame(width: 8, height: 8)
-                Text(sourceTitle).font(.headline)
+                Text(sourceTitle).font(.headline).lineLimit(1)
                 Spacer()
                 Button("Pair") { tetherVM.showPairingSheet = true }
                     .buttonStyle(.bordered)
@@ -62,6 +63,7 @@ public struct TetherInspectorView: View {
                     Text("Continuity Camera is preview-only. Install & pair DarkLab Tether iOS (Xcode USB) for ProRAW, Lenses, Portrait, Focus, Exposure, Flash & Blackout.")
                         .font(.caption2)
                         .foregroundStyle(Color(red: 0.95, green: 0.76, blue: 0.42))
+                        .fixedSize(horizontal: false, vertical: true)
                     Button("Try Mock Pro Camera") {
                         tetherVM.startMockProCamera()
                     }
@@ -69,6 +71,7 @@ public struct TetherInspectorView: View {
                     .controlSize(.mini)
                 }
                 .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color(red: 0.83, green: 0.64, blue: 0.35).opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
             }
             Toggle("Blackout iPhone", isOn: Binding(
@@ -101,6 +104,7 @@ public struct TetherInspectorView: View {
                     .font(.subheadline.bold())
             }
             .toggleStyle(.switch)
+            .controlSize(.small)
             .disabled(!tetherVM.capabilities.supportsPortraitDepth)
 
             if tetherVM.settings.portrait.isEnabled {
@@ -117,6 +121,7 @@ public struct TetherInspectorView: View {
                 Text("HEIF + AVDepthData saved natively to Apple Photos.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -139,6 +144,8 @@ public struct TetherInspectorView: View {
             }
 
             HStack {
+                Text("Format").font(.caption).foregroundStyle(.secondary)
+                Spacer()
                 Picker("Format", selection: Binding(
                     get: { tetherVM.settings.format },
                     set: { fmt in tetherVM.updateSettings { $0.format = fmt } }
@@ -148,6 +155,7 @@ public struct TetherInspectorView: View {
                     }
                 }
                 .labelsHidden()
+                .controlSize(.small)
 
                 Picker("MP", selection: Binding(
                     get: { tetherVM.settings.resolution },
@@ -158,35 +166,47 @@ public struct TetherInspectorView: View {
                     }
                 }
                 .labelsHidden()
+                .controlSize(.small)
             }
 
-            Text("Aspect Ratio").font(.caption).foregroundStyle(.secondary)
-            Picker("Aspect", selection: Binding(
-                get: { tetherVM.settings.aspectRatio },
-                set: { ratio in tetherVM.updateSettings { $0.aspectRatio = ratio } }
-            )) {
-                ForEach(AspectRatioOption.allCases, id: \.self) { ratio in
-                    Text(ratio.rawValue).tag(ratio)
+            HStack {
+                Text("Aspect").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Picker("Aspect", selection: Binding(
+                    get: { tetherVM.settings.aspectRatio },
+                    set: { ratio in tetherVM.updateSettings { $0.aspectRatio = ratio } }
+                )) {
+                    ForEach(AspectRatioOption.allCases, id: \.self) { ratio in
+                        Text(ratio.rawValue).tag(ratio)
+                    }
                 }
+                .labelsHidden()
+                .controlSize(.small)
+                .pickerStyle(.segmented)
+                .frame(width: 210)
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
         }
     }
 
     private var exposureSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Exposure (1/3 Stop)").font(.subheadline.bold())
-            Picker("Mode", selection: Binding(
-                get: { tetherVM.settings.exposureMode },
-                set: { mode in tetherVM.updateSettings { $0.exposureMode = mode } }
-            )) {
-                ForEach(ExposureMode.allCases, id: \.self) { mode in
-                    Text(mode.shortCode).tag(mode)
+            HStack {
+                Text("Mode").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Picker("Mode", selection: Binding(
+                    get: { tetherVM.settings.exposureMode },
+                    set: { mode in tetherVM.updateSettings { $0.exposureMode = mode } }
+                )) {
+                    ForEach(ExposureMode.allCases, id: \.self) { mode in
+                        Text(mode.shortCode).tag(mode)
+                    }
                 }
+                .labelsHidden()
+                .controlSize(.small)
+                .pickerStyle(.segmented)
+                .frame(width: 210)
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
 
             HStack {
                 Text("EV Comp").font(.caption)
@@ -211,15 +231,20 @@ public struct TetherInspectorView: View {
             }
 
             if tetherVM.settings.exposureMode == .shutterPriority {
-                Picker("Auto-ISO Cap", selection: Binding(
-                    get: { tetherVM.settings.autoISOCap },
-                    set: { cap in tetherVM.updateSettings { $0.autoISOCap = cap } }
-                )) {
-                    ForEach([400.0, 800.0, 1600.0, 3200.0], id: \.self) { cap in
-                        Text("Max \(Int(cap))").tag(cap)
+                HStack {
+                    Text("Auto-ISO Cap").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("Auto-ISO Cap", selection: Binding(
+                        get: { tetherVM.settings.autoISOCap },
+                        set: { cap in tetherVM.updateSettings { $0.autoISOCap = cap } }
+                    )) {
+                        ForEach([400.0, 800.0, 1600.0, 3200.0], id: \.self) { cap in
+                            Text("Max \(Int(cap))").tag(cap)
+                        }
                     }
+                    .labelsHidden()
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
             }
 
             exposureMeterBar
@@ -271,39 +296,53 @@ public struct TetherInspectorView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
             }
-            Picker("AF Mode", selection: Binding(
-                get: { tetherVM.settings.focusMode },
-                set: { mode in tetherVM.updateSettings { $0.focusMode = mode } }
-            )) {
-                Text("AF-C").tag(FocusMode.continuousAF)
-                Text("AF-S").tag(FocusMode.singleAF)
-                Text("Lock").tag(FocusMode.locked)
-                Text("MF").tag(FocusMode.manual)
+            HStack {
+                Text("AF Mode").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Picker("AF Mode", selection: Binding(
+                    get: { tetherVM.settings.focusMode },
+                    set: { mode in tetherVM.updateSettings { $0.focusMode = mode } }
+                )) {
+                    Text("AF-C").tag(FocusMode.continuousAF)
+                    Text("AF-S").tag(FocusMode.singleAF)
+                    Text("Lock").tag(FocusMode.locked)
+                    Text("MF").tag(FocusMode.manual)
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .pickerStyle(.segmented)
+                .frame(width: 210)
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
             .disabled(!supportsProHardwareControls)
             .opacity(supportsProHardwareControls ? 1.0 : 0.42)
 
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Toggle("Loupe", isOn: $tetherVM.showLoupe).controlSize(.small)
+                Spacer()
                 Picker("", selection: $tetherVM.loupeScale) {
                     Text("2×").tag(2.0)
                     Text("4×").tag(4.0)
                 }
                 .labelsHidden()
+                .controlSize(.small)
                 .pickerStyle(.segmented)
-                .frame(width: 82)
-                Toggle("Peaking", isOn: $tetherVM.focusPeaking).controlSize(.small)
+                .frame(width: 90)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: 16) {
+                Toggle("Peaking", isOn: $tetherVM.focusPeaking).controlSize(.small)
                 Toggle("Zebra", isOn: $tetherVM.zebraHighlights).controlSize(.small)
+                Spacer()
+            }
+            HStack {
+                Text("Grid").font(.caption).foregroundStyle(.secondary)
+                Spacer()
                 Picker("Grid", selection: $tetherVM.gridKind) {
                     ForEach(TetherGridKind.allCases, id: \.self) { g in
                         Text(g.rawValue).tag(g)
                     }
                 }
                 .labelsHidden()
+                .controlSize(.small)
             }
             HStack {
                 Text("MF").font(.caption)
@@ -325,13 +364,19 @@ public struct TetherInspectorView: View {
     private var whiteBalanceAndLightSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("White Balance & Light").font(.subheadline.bold())
-            Picker("WB", selection: Binding(
-                get: { tetherVM.settings.whiteBalanceMode },
-                set: { wb in tetherVM.updateSettings { $0.whiteBalanceMode = wb } }
-            )) {
-                ForEach(WhiteBalanceMode.allCases, id: \.self) { wb in
-                    Text(wb.rawValue.capitalized).tag(wb)
+            HStack {
+                Text("WB").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Picker("WB", selection: Binding(
+                    get: { tetherVM.settings.whiteBalanceMode },
+                    set: { wb in tetherVM.updateSettings { $0.whiteBalanceMode = wb } }
+                )) {
+                    ForEach(WhiteBalanceMode.allCases, id: \.self) { wb in
+                        Text(wb.rawValue.capitalized).tag(wb)
+                    }
                 }
+                .labelsHidden()
+                .controlSize(.small)
             }
             if tetherVM.settings.whiteBalanceMode == .custom {
                 HStack {
@@ -342,17 +387,22 @@ public struct TetherInspectorView: View {
                     ), in: 2500...10000)
                 }
             }
-            Text("Flash").font(.caption).foregroundStyle(.secondary)
-            Picker("Flash", selection: Binding(
-                get: { tetherVM.settings.flashMode },
-                set: { f in tetherVM.updateSettings { $0.flashMode = f } }
-            )) {
-                ForEach(FlashMode.allCases, id: \.self) { f in
-                    Text(f.rawValue.capitalized).tag(f)
+            HStack {
+                Text("Flash").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Picker("Flash", selection: Binding(
+                    get: { tetherVM.settings.flashMode },
+                    set: { f in tetherVM.updateSettings { $0.flashMode = f } }
+                )) {
+                    ForEach(FlashMode.allCases, id: \.self) { f in
+                        Text(f.rawValue.capitalized).tag(f)
+                    }
                 }
+                .labelsHidden()
+                .controlSize(.small)
+                .pickerStyle(.segmented)
+                .frame(width: 190)
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
             if tetherVM.capabilities.hasTorch {
                 HStack {
                     Text("Torch").font(.caption)
@@ -368,22 +418,33 @@ public struct TetherInspectorView: View {
     private var captureAndSaveSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Shutter & Apple Photos").font(.subheadline.bold())
-            Picker("Trigger", selection: $tetherVM.triggerMode) {
-                Text("Single").tag(TriggerMode.single)
-                Text("3s").tag(TriggerMode.timer3s)
-                Text("10s").tag(TriggerMode.timer10s)
-                Text("AEB").tag(TriggerMode.aeb3Bracket)
-                Text("Int").tag(TriggerMode.intervalometer)
+            HStack {
+                Text("Trigger").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Picker("Trigger", selection: $tetherVM.triggerMode) {
+                    Text("Single").tag(TriggerMode.single)
+                    Text("3s Timer").tag(TriggerMode.timer3s)
+                    Text("10s Timer").tag(TriggerMode.timer10s)
+                    Text("AEB 3-Shot").tag(TriggerMode.aeb3Bracket)
+                    Text("Interval").tag(TriggerMode.intervalometer)
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .pickerStyle(.menu)
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
 
-            Picker("Save", selection: Binding(
-                get: { tetherVM.settings.saveTarget },
-                set: { t in tetherVM.updateSettings { $0.saveTarget = t } }
-            )) {
-                Text("iPhone Photos (iCloud)").tag(SaveTarget.iPhoneApplePhotos)
-                Text("Mac Photos (Direct)").tag(SaveTarget.macApplePhotosDirect)
+            HStack {
+                Text("Save").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Picker("Save", selection: Binding(
+                    get: { tetherVM.settings.saveTarget },
+                    set: { t in tetherVM.updateSettings { $0.saveTarget = t } }
+                )) {
+                    Text("iPhone Photos (iCloud)").tag(SaveTarget.iPhoneApplePhotos)
+                    Text("Mac Photos (Direct)").tag(SaveTarget.macApplePhotosDirect)
+                }
+                .labelsHidden()
+                .controlSize(.small)
             }
             .disabled(!supportsProHardwareControls)
             .opacity(supportsProHardwareControls ? 1.0 : 0.42)

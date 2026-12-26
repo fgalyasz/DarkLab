@@ -30,11 +30,24 @@ struct DarkLabMacApp: App {
         }
     }
 
+    @MainActor
     private static func runTetherVerify() {
         let mock = MockTetherCamera()
         mock.apply(settings: CameraSettings(exposureMode: .shutterPriority, shutterSeconds: 1.0 / 250.0, portrait: PortraitSettings(isEnabled: true, simulatedAperture: 1.8)))
         let (res, jpeg) = mock.capture(request: TetherCaptureRequest())
         guard !jpeg.isEmpty, res.format == .heif else { exit(1) }
+        let studio = StudioViewModel()
+        let tether = TetherViewModel()
+        tether.startContinuityFallback(deviceId: "none")
+        let view = TetherStudioView(studioVM: studio, tetherVM: tether)
+            .frame(width: 1120, height: 760)
+            .preferredColorScheme(.dark)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1.0
+        if let cg = renderer.cgImage {
+            try? PrintExporter.export(CIImage(cgImage: cg), recipe: .identity, format: .png, to: URL(fileURLWithPath: "/tmp/tether_layout_v212.png"))
+        }
+        tether.stopAll()
         print("TETHER_VERIFY_OK file=\(res.filename) format=\(res.format.rawValue) bytes=\(jpeg.count)")
     }
 

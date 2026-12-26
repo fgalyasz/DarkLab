@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.2 - 2026-12-26
+
+- **Tether Inspector Width & iPhone-Only Xcode Target:**
+  - Constrained `TetherInspectorView` inner stack to `296 pt` inside `328 pt`, switched `Trigger` to a compact menu picker, and applied `.labelsHidden().controlSize(.small)` across all pickers so neither the left edge nor the live-view canvas clips or overlaps.
+  - Added deterministic `NSHostingView` width layout test (`testTetherInspectorFitsWithin328WidthWithoutClipping`).
+  - Set `DarkLabTetherIOS` `TARGETED_DEVICE_FAMILY = "1"` (iPhone-only) to avoid iPad simulator defaults and orientation warnings in Xcode.
+
 ## 2.1.1 - 2026-12-26
 
 - **Tether Inspector Layout & Continuity Camera UX Fix:**
