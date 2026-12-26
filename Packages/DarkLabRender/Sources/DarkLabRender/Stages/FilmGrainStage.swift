@@ -89,39 +89,81 @@ private final class FilmGrainProcessorKernel: CIImageProcessorKernel {
         let outPtr = output.baseAddress.assumingMemoryBound(to: Float16.self)
         let inStride = input.bytesPerRow / MemoryLayout<Float16>.size
         let outStride = output.bytesPerRow / MemoryLayout<Float16>.size
-        let resScale = Double(max(min(w, h), 512)) / 1440.0
-        let period = max((0.85 + (3.6 - 0.85) * min(max(settings.size, 0), 1)) * resScale, 0.45)
-        let offX = Double(settings.seed % 997) * 13.7
-        let offY = Double((settings.seed / 997) % 997) * 17.3
+        let period = grainPeriod(width: w, height: h, size: settings.size)
         for y in 0..<h {
             for x in 0..<w {
-                let iIdx = y * inStride + x * 4
-                let oIdx = y * outStride + x * 4
-                let r = Double(inPtr[iIdx]), g = Double(inPtr[iIdx + 1]), b = Double(inPtr[iIdx + 2])
-                let u = (Double(x) + offX) / period, v = (Double(y) + offY) / period
-                let n1 = quintic(u * 1.35, v * 1.35, settings.seed)
-                let n2 = quintic((u * 0.7986 - v * 0.6018) * 0.92, (u * 0.6018 + v * 0.7986) * 0.92, settings.seed ^ 0x9E3779B9)
-                let n3 = quintic((u * 0.2924 - v * 0.9563) * 0.46, (u * 0.9563 + v * 0.2924) * 0.46, settings.seed ^ 0x517CC1B7)
-                let clump = 1.0 + (0.55 + 1.25 * (n3 + 0.5) - 1.0) * min(max(settings.roughness, 0), 1)
-                let mono = (n1 * 0.54 + n2 * 0.34 + n3 * 0.22) * clump
-                let sr = linToSRGB(r), sg = linToSRGB(g), sb = linToSRGB(b)
-                let lum = min(max(0.2126 * sr + 0.7152 * sg + 0.0722 * sb, 0), 1)
-                let env = grainEnv(lum: lum, s: settings)
-                let str = settings.amount * (0.28 + 0.16 * settings.roughness) * env
-                outPtr[oIdx] = Float16(srgbToLin(min(max(sr + mono * str, 0), 1)))
-                outPtr[oIdx + 1] = Float16(srgbToLin(min(max(sg + mono * str, 0), 1)))
-                outPtr[oIdx + 2] = Float16(srgbToLin(min(max(sb + mono * str, 0), 1)))
-                outPtr[oIdx + 3] = inPtr[iIdx + 3]
+                applyGrainToPixel(x: x, y: y, period: period, inPtr: inPtr, outPtr: outPtr, inStride: inStride, outStride: outStride, settings: settings)
             }
         }
+    }
+
+    private static func grainPeriod(width: Int, height: Int, size: Double) -> Double {
+        let resScale = Double(max(min(width, height), 512)) / 1440.0
+        let t = min(max(size, 0), 1)
+        return max((1.15 + (4.6 - 1.15) * t) * resScale, 0.65)
+    }
+
+    private static func monoGrainSample(u: Double, v: Double, seed: UInt32, roughness: Double) -> Double {
+        let rgh = min(max(roughness, 0), 1)
+        let n1 = quintic(u * 1.28, v * 1.28, seed)
+        let n2 = quintic((u * 0.7986 - v * 0.6018) * 0.78, (u * 0.6018 + v * 0.7986) * 0.78, seed ^ 0x9E3779B9)
+        let n3 = quintic((u * 0.2924 - v * 0.9563) * 0.40, (u * 0.9563 + v * 0.2924) * 0.40, seed ^ 0x517CC1B7)
+        let nClump = quintic((u * -0.3907 - v * 0.9205) * 0.30, (u * 0.9205 + v * -0.3907) * 0.30, seed ^ 0x27D4EB2D)
+        let w1 = 0.68 + (0.46 - 0.68) * rgh
+        let w3 = 0.22 + (0.48 - 0.22) * rgh
+        let clump = 1.0 + (0.60 + 1.35 * (nClump + 0.5) - 1.0) * rgh
+        return (n1 * w1 + n2 * 0.44 + n3 * w3) * clump * 1.25
+    }
+
+    private static func dyeChromaSample(u: Double, v: Double, seed: UInt32) -> (Double, Double, Double) {
+        let du = (u * 0.8660 - v * 0.5000) * 0.72
+        let dv = (u * 0.5000 + v * 0.8660) * 0.72
+        let dr = quintic(du, dv, seed &+ 11)
+        let dg = quintic(du, dv, seed &+ 23)
+        let db = quintic(du, dv, seed &+ 37)
+        let lum = 0.2126 * dr + 0.7152 * dg + 0.0722 * db
+        return ((dr - lum) * 1.35, (dg - lum) * 1.35, (db - lum) * 1.35)
+    }
+
+    private static func applyGrainToPixel(
+        x: Int, y: Int, period: Double,
+        inPtr: UnsafePointer<Float16>, outPtr: UnsafeMutablePointer<Float16>,
+        inStride: Int, outStride: Int, settings: FilmGrainSettings
+    ) {
+        let iIdx = y * inStride + x * 4, oIdx = y * outStride + x * 4
+        let r = Double(inPtr[iIdx]), g = Double(inPtr[iIdx + 1]), b = Double(inPtr[iIdx + 2])
+        if max(r, max(g, b)) >= 1.001 {
+            outPtr[oIdx] = Float16(max(r, 0)); outPtr[oIdx + 1] = Float16(max(g, 0))
+            outPtr[oIdx + 2] = Float16(max(b, 0)); outPtr[oIdx + 3] = inPtr[iIdx + 3]
+            return
+        }
+        writeGrainedPixel(x: x, y: y, period: period, rgb: (r, g, b), alpha: inPtr[iIdx + 3], outPtr: outPtr, oIdx: oIdx, settings: settings)
+    }
+
+    private static func writeGrainedPixel(
+        x: Int, y: Int, period: Double, rgb: (Double, Double, Double),
+        alpha: Float16, outPtr: UnsafeMutablePointer<Float16>, oIdx: Int, settings: FilmGrainSettings
+    ) {
+        let u = (Double(x) + Double(settings.seed % 997) * 13.7) / period
+        let v = (Double(y) + Double((settings.seed / 997) % 997) * 17.3) / period
+        let mono = monoGrainSample(u: u, v: v, seed: settings.seed, roughness: settings.roughness)
+        let dye = dyeChromaSample(u: u, v: v, seed: settings.seed)
+        let chroma = min(max(settings.chromaticity, 0), 1)
+        let sr = linToSRGB(rgb.0), sg = linToSRGB(rgb.1), sb = linToSRGB(rgb.2)
+        let lum = min(max(0.2126 * sr + 0.7152 * sg + 0.0722 * sb, 0), 1)
+        let str = min(max(settings.amount, 0), 1) * (0.40 + 0.16 * min(max(settings.roughness, 0), 1)) * grainEnv(lum: lum, s: settings)
+        outPtr[oIdx] = Float16(srgbToLin(min(max(sr + (mono + dye.0 * chroma) * str, 0), 1)))
+        outPtr[oIdx + 1] = Float16(srgbToLin(min(max(sg + (mono + dye.1 * chroma) * str, 0), 1)))
+        outPtr[oIdx + 2] = Float16(srgbToLin(min(max(sb + (mono + dye.2 * chroma) * str, 0), 1)))
+        outPtr[oIdx + 3] = alpha
     }
 
     private static func grainEnv(lum: Double, s: FilmGrainSettings) -> Double {
         let shad = max(0, 1.0 - lum * 2.5)
         let high = max(0, (lum - 0.6) * 2.5)
         let mid = max(0, 1.0 - shad - high)
-        let roll = smoothstep(0, 0.04, lum) * (1.0 - smoothstep(0.95, 1.0, lum))
-        return min(max((shad * s.shadowWeight + mid * s.midtoneWeight + high * s.highlightWeight) * roll, 0.02), 1.25)
+        let roll = smoothstep(0, 0.06, lum) * (1.0 - smoothstep(0.92, 1.0, lum))
+        return min(max((shad * s.shadowWeight + mid * s.midtoneWeight + high * s.highlightWeight) * roll, 0.02), 1.30)
     }
 
     private static func quintic(_ x: Double, _ y: Double, _ seed: UInt32) -> Double {

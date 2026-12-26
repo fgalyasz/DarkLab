@@ -274,8 +274,8 @@ final class DarkLabRenderTests: XCTestCase {
         let vals = (0..<(w * h)).map { Double(bytes[$0 * 4]) / 255.0 }
         let mean = vals.reduce(0, +) / Double(vals.count)
         let variance = vals.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(vals.count)
-        XCTAssertGreaterThan(sqrt(variance), 0.035)
-        XCTAssertEqual(mean, baseMean, accuracy: 0.08)
+        XCTAssertGreaterThan(sqrt(variance), 0.105)
+        XCTAssertEqual(mean, baseMean, accuracy: 0.035)
     }
 
     func testPortraitDepthFocusPointKeepsFocalRegionSharperThanBackground() {
@@ -331,5 +331,97 @@ final class DarkLabRenderTests: XCTestCase {
             let offData = try PrintExporter.renderData(input, recipe: recipe, format: .png)
             XCTAssertEqual(offData, identityData, "Section \(section) OFF should bypass output")
         }
+    }
+
+    private func renderSRGBBytes(_ image: CIImage, recipe: EditRecipe) -> [UInt8] {
+        let out = RenderPipeline.render(image, recipe: recipe)
+        let ext = out.extent.integral
+        let w = Int(ext.width), h = Int(ext.height)
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        MetalKernelLibrary.shared.ciContext.render(out, toBitmap: &bytes, rowBytes: w * 4, bounds: ext, format: .RGBA8, colorSpace: cs)
+        return bytes
+    }
+
+    private func lumaStats(bytes: [UInt8]) -> (mean: Double, stdDev: Double) {
+        let count = bytes.count / 4
+        let vals = (0..<count).map { i in
+            (0.2126 * Double(bytes[i * 4]) + 0.7152 * Double(bytes[i * 4 + 1]) + 0.0722 * Double(bytes[i * 4 + 2])) / 255.0
+        }
+        let mean = vals.reduce(0, +) / Double(vals.count)
+        let variance = vals.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(vals.count)
+        return (mean, sqrt(variance))
+    }
+
+    func testFilmGrainPresetStrengthProgressionAndZeroMeanDrift() {
+        let input = sampleImage(width: 128, height: 128, r: 0.5, g: 0.5, b: 0.5)
+        let baseMean = lumaStats(bytes: renderSRGBBytes(input, recipe: .identity)).mean
+        let checks: [(FilmGrainPreset, Double)] = [
+            (.naturalSensor, 0.018),
+            (.portra400Fine, 0.040),
+            (.cinestill800T, 0.062),
+            (.triX400, 0.085)
+        ]
+        var prevStd = 0.0
+        for (preset, minStd) in checks {
+            var r = EditRecipe.identity
+            r.filmGrain = preset.settings
+            let stats = lumaStats(bytes: renderSRGBBytes(input, recipe: r))
+            XCTAssertGreaterThan(stats.stdDev, minStd, "\(preset.name) stdDev \(stats.stdDev)")
+            XCTAssertGreaterThan(stats.stdDev, prevStd, "\(preset.name) should exceed previous preset")
+            XCTAssertEqual(stats.mean, baseMean, accuracy: 0.025, "\(preset.name) mean drift")
+            prevStd = stats.stdDev
+        }
+    }
+
+    func testFilmGrainChromaticityAddsColorDyeVarianceWithoutLuminanceDrift() {
+        let input = sampleImage(width: 96, height: 96, r: 0.5, g: 0.5, b: 0.5)
+        var monoRecipe = EditRecipe.identity
+        monoRecipe.filmGrain = FilmGrainSettings(amount: 0.7, size: 0.45, roughness: 0.5, chromaticity: 0.0, seed: 31)
+        let monoBytes = renderSRGBBytes(input, recipe: monoRecipe)
+        let monoRB = (0..<(monoBytes.count / 4)).map { (Double(monoBytes[$0 * 4]) - Double(monoBytes[$0 * 4 + 2])) / 255.0 }
+        let monoRBStd = sqrt(monoRB.reduce(0) { $0 + $1 * $1 } / Double(monoRB.count))
+        XCTAssertEqual(monoRBStd, 0.0, accuracy: 0.005)
+
+        var chromaRecipe = monoRecipe
+        chromaRecipe.filmGrain.chromaticity = 0.8
+        let chromaBytes = renderSRGBBytes(input, recipe: chromaRecipe)
+        let chromaRB = (0..<(chromaBytes.count / 4)).map { (Double(chromaBytes[$0 * 4]) - Double(chromaBytes[$0 * 4 + 2])) / 255.0 }
+        let meanRB = chromaRB.reduce(0, +) / Double(chromaRB.count)
+        let chromaRBStd = sqrt(chromaRB.reduce(0) { $0 + ($1 - meanRB) * ($1 - meanRB) } / Double(chromaRB.count))
+        XCTAssertGreaterThan(chromaRBStd, 0.035)
+        let monoLuma = lumaStats(bytes: monoBytes).mean
+        let chromaLuma = lumaStats(bytes: chromaBytes).mean
+        XCTAssertEqual(chromaLuma, monoLuma, accuracy: 0.015)
+    }
+
+    private func adjacentCorrelation(_ bytes: [UInt8], width w: Int = 96, height h: Int = 96) -> Double {
+        var sumXY = 0.0, sumXX = 0.0
+        let vals = (0..<(w * h)).map { Double(bytes[$0 * 4]) / 255.0 }
+        let mean = vals.reduce(0, +) / Double(vals.count)
+        for y in 0..<h {
+            for x in 0..<(w - 1) {
+                let a = vals[y * w + x] - mean, b = vals[y * w + x + 1] - mean
+                sumXY += a * b; sumXX += a * a
+            }
+        }
+        return sumXY / max(sumXX, 1e-9)
+    }
+
+    func testFilmGrainSizeAndRoughnessRespondDistinctly() {
+        let input = sampleImage(width: 96, height: 96, r: 0.5, g: 0.5, b: 0.5)
+        var smoothR = EditRecipe.identity
+        smoothR.filmGrain = FilmGrainSettings(amount: 0.6, size: 0.45, roughness: 0.0, chromaticity: 0.0, seed: 19)
+        var roughR = smoothR
+        roughR.filmGrain.roughness = 0.9
+        let smoothStd = lumaStats(bytes: renderSRGBBytes(input, recipe: smoothR)).stdDev
+        let roughStd = lumaStats(bytes: renderSRGBBytes(input, recipe: roughR)).stdDev
+        XCTAssertGreaterThan(roughStd, smoothStd)
+
+        var fineR = EditRecipe.identity
+        fineR.filmGrain = FilmGrainSettings(amount: 0.7, size: 0.05, roughness: 0.4, chromaticity: 0.0, seed: 29)
+        var coarseR = fineR
+        coarseR.filmGrain.size = 0.8
+        XCTAssertGreaterThan(adjacentCorrelation(renderSRGBBytes(input, recipe: coarseR)), adjacentCorrelation(renderSRGBBytes(input, recipe: fineR)))
     }
 }
