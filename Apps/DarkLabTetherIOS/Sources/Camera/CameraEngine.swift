@@ -20,11 +20,18 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
 
     public var onPreviewJPEG: (@Sendable (Data) -> Void)?
     public var onLiveExposureSample: (@Sendable (Double, Double, Double, Double, Double) -> Void)?
+    public var onCapabilitiesUpdated: (@Sendable (CameraCapabilities) -> Void)?
 
     public func configure(capabilities: CameraCapabilities) {
         self.capabilities = capabilities
-        sessionQueue.async { [weak self] in
-            self?.setupSession()
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        if status == .authorized {
+            sessionQueue.async { [weak self] in self?.setupSession() }
+        } else if status == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
+                guard granted else { return }
+                self?.sessionQueue.async { self?.setupSession() }
+            }
         }
     }
 
@@ -43,7 +50,7 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
 
     public func resumeAfterQRScan() {
         sessionQueue.async { [weak self] in
-            guard let self, !self.session.isRunning else { return }
+            guard let self, !self.session.isRunning, !self.session.inputs.isEmpty else { return }
             self.session.startRunning()
         }
     }
@@ -101,22 +108,11 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
             session.addInput(input)
             activeDevice = dev
         }
-        videoOutput.alwaysDiscardsLateVideoFrames = true
-        videoOutput.setSampleBufferDelegate(self, queue: sessionQueue)
-        if session.canAddOutput(videoOutput) { session.addOutput(videoOutput) }
-        if session.canAddOutput(photoOutput) {
-            session.addOutput(photoOutput)
-            photoOutput.isAppleProRAWEnabled = photoOutput.isAppleProRAWSupported
-            photoOutput.isDepthDataDeliveryEnabled = photoOutput.isDepthDataDeliverySupported
-            photoOutput.isPortraitEffectsMatteDeliveryEnabled = photoOutput.isPortraitEffectsMatteDeliverySupported
-        }
-        if session.canAddOutput(depthOutput) {
-            depthOutput.isFilteringEnabled = true
-            session.addOutput(depthOutput)
-        }
-        synchronizer = AVCaptureDataOutputSynchronizer(dataOutputs: [videoOutput, depthOutput])
-        synchronizer?.setDelegate(self, queue: sessionQueue)
+        reconfigureOutputsForCurrentMode()
         session.commitConfiguration()
+        let updated = CameraCapabilitiesBuilder.build(attachedPhotoOutput: photoOutput)
+        capabilities = updated
+        onCapabilitiesUpdated?(updated)
         if !session.isRunning { session.startRunning() }
     }
 
@@ -129,10 +125,49 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
             session.addInput(input)
             activeDevice = dev
         }
-        photoOutput.isAppleProRAWEnabled = photoOutput.isAppleProRAWSupported
-        photoOutput.isDepthDataDeliveryEnabled = photoOutput.isDepthDataDeliverySupported
-        photoOutput.isPortraitEffectsMatteDeliveryEnabled = photoOutput.isPortraitEffectsMatteDeliverySupported
+        reconfigureOutputsForCurrentMode()
         session.commitConfiguration()
+    }
+
+    private func reconfigureOutputsForCurrentMode() {
+        synchronizer = nil
+        if session.outputs.contains(depthOutput) { session.removeOutput(depthOutput) }
+
+        videoOutput.alwaysDiscardsLateVideoFrames = true
+        videoOutput.setSampleBufferDelegate(self, queue: sessionQueue)
+        if !session.outputs.contains(videoOutput), session.canAddOutput(videoOutput) {
+            session.addOutput(videoOutput)
+        }
+        if !session.outputs.contains(photoOutput), session.canAddOutput(photoOutput) {
+            session.addOutput(photoOutput)
+        }
+        if let maxDims = activeDevice?.activeFormat.supportedMaxPhotoDimensions.max(by: {
+            Int64($0.width) * Int64($0.height) < Int64($1.width) * Int64($1.height)
+        }) {
+            photoOutput.maxPhotoDimensions = maxDims
+        }
+        if currentSettings.portrait.isEnabled {
+            photoOutput.isAppleProRAWEnabled = false
+            photoOutput.isDepthDataDeliveryEnabled = photoOutput.isDepthDataDeliverySupported
+            photoOutput.isPortraitEffectsMatteDeliveryEnabled = photoOutput.isPortraitEffectsMatteDeliverySupported
+            depthOutput.isFilteringEnabled = true
+            if session.canAddOutput(depthOutput) {
+                session.addOutput(depthOutput)
+                if let conn = depthOutput.connection(with: .depthData) {
+                    conn.isEnabled = true
+                    let sync = AVCaptureDataOutputSynchronizer(dataOutputs: [videoOutput, depthOutput])
+                    sync.setDelegate(self, queue: sessionQueue)
+                    synchronizer = sync
+                }
+            }
+        } else {
+            photoOutput.isPortraitEffectsMatteDeliveryEnabled = false
+            photoOutput.isDepthDataDeliveryEnabled = false
+            photoOutput.isAppleProRAWEnabled = photoOutput.isAppleProRAWSupported
+        }
+        if let videoConn = videoOutput.connection(with: .video), videoConn.isVideoRotationAngleSupported(90) {
+            videoConn.videoRotationAngle = 90
+        }
     }
 
     private func resolveDevice(for lensId: String, portrait: Bool) -> AVCaptureDevice? {
@@ -232,15 +267,20 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
 
     private func targetPhotoDimensions() -> CMVideoDimensions? {
         guard let dev = activeDevice else { return nil }
+        let maxAllowed = Int64(photoOutput.maxPhotoDimensions.width) * Int64(photoOutput.maxPhotoDimensions.height)
         let targetPixels = Int64(currentSettings.resolution.rawValue) * 1_000_000
-        return dev.activeFormat.supportedMaxPhotoDimensions.min {
+        let valid = dev.activeFormat.supportedMaxPhotoDimensions.filter {
+            maxAllowed == 0 || Int64($0.width) * Int64($0.height) <= maxAllowed
+        }
+        return valid.min {
             abs(Int64($0.width) * Int64($0.height) - targetPixels) < abs(Int64($1.width) * Int64($1.height) - targetPixels)
         }
     }
 
     private func buildPhotoSettings() -> AVCapturePhotoSettings {
-        let wantsProRAW = !currentSettings.portrait.isEnabled && currentSettings.format.isRawFormat && photoOutput.isAppleProRAWSupported
-        let rawType = photoOutput.availableRawPhotoPixelFormatTypes.first
+        let wantsProRAW = !currentSettings.portrait.isEnabled && currentSettings.format.isRawFormat && photoOutput.isAppleProRAWEnabled
+        let proRAWType = photoOutput.availableRawPhotoPixelFormatTypes.first { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) }
+        let rawType = proRAWType ?? photoOutput.availableRawPhotoPixelFormatTypes.first
         let settings: AVCapturePhotoSettings
         if wantsProRAW, let rawType {
             settings = AVCapturePhotoSettings(rawPixelFormatType: rawType, processedFormat: [AVVideoCodecKey: AVVideoCodecType.hevc])
@@ -248,12 +288,11 @@ public final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
             settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: currentSettings.format == .jpeg ? AVVideoCodecType.jpeg : AVVideoCodecType.hevc])
         }
         if let dims = targetPhotoDimensions() {
-            photoOutput.maxPhotoDimensions = dims
             settings.maxPhotoDimensions = dims
         }
         if currentSettings.portrait.isEnabled {
-            settings.isDepthDataDeliveryEnabled = photoOutput.isDepthDataDeliverySupported
-            settings.isPortraitEffectsMatteDeliveryEnabled = photoOutput.isPortraitEffectsMatteDeliverySupported
+            settings.isDepthDataDeliveryEnabled = photoOutput.isDepthDataDeliveryEnabled
+            settings.isPortraitEffectsMatteDeliveryEnabled = photoOutput.isPortraitEffectsMatteDeliveryEnabled
         }
         if let dev = activeDevice, dev.hasFlash {
             switch currentSettings.flashMode {
