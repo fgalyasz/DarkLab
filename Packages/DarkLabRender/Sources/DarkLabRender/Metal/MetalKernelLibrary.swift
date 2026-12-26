@@ -207,9 +207,9 @@ public final class MetalKernelLibrary: @unchecked Sendable {
         if (gid.x >= w || gid.y >= h) return;
         float4 px = inTex.read(gid);
         float resScale = max(min(float(w), float(h)), 512.0) / 1440.0;
-        float grainPeriod = mix(1.15, 4.6, clamp(p.size, 0.0, 1.0)) * resScale;
+        float grainPeriod = mix(0.95, 3.8, clamp(p.size, 0.0, 1.0)) * resScale;
         float2 seedOff = float2(float(p.seed % 997u) * 13.7, float((p.seed / 997u) % 997u) * 17.3);
-        float2 uv = (float2(gid) + seedOff) / max(grainPeriod, 0.65);
+        float2 uv = (float2(gid) + seedOff) / max(grainPeriod, 0.55);
         float rgh = clamp(p.roughness, 0.0, 1.0);
         float n1 = quinticNoise(uv * 1.28, p.seed);
         float n2 = quinticNoise(rot2(uv, 0.7986, 0.6018) * 0.78, p.seed ^ 0x9E3779B9u);
@@ -219,7 +219,7 @@ public final class MetalKernelLibrary: @unchecked Sendable {
         float w2 = 0.44;
         float w3 = mix(0.22, 0.48, rgh);
         float clumpMod = mix(1.0, 0.60 + 1.35 * (nClump + 0.5), rgh);
-        float mono = (n1 * w1 + n2 * w2 + n3 * w3) * clumpMod * 1.25;
+        float mono = (n1 * w1 + n2 * w2 + n3 * w3) * clumpMod;
         float3 srgb = linearToSRGB3(px.rgb);
         float lum = clamp(dot(srgb, float3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
         float wShad = max(0.0, 1.0 - lum * 2.5) * p.shadowWeight;
@@ -234,9 +234,9 @@ public final class MetalKernelLibrary: @unchecked Sendable {
             quinticNoise(dyeUV, p.seed + 37u)
         );
         float dyeLum = dot(dye, float3(0.2126, 0.7152, 0.0722));
-        float3 dyeChroma = (dye - dyeLum) * 1.35;
+        float3 dyeChroma = (dye - dyeLum);
         float3 grain = float3(mono) + dyeChroma * clamp(p.chromaticity, 0.0, 1.0);
-        float strength = clamp(p.amount, 0.0, 1.0) * (0.40 + 0.16 * rgh) * env;
+        float strength = clamp(p.amount, 0.0, 1.0) * (0.30 + 0.12 * rgh) * env;
         float3 grainedSRGB = clamp(srgb + grain * strength, 0.0, 1.0);
         float3 outRgb = mix(srgbToLinear3(grainedSRGB), px.rgb, step(1.001, max(px.r, max(px.g, px.b))));
         outTex.write(float4(max(outRgb, 0.0), px.a), gid);

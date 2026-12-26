@@ -1,7 +1,7 @@
 # PRD — DarkLab v2.5.2: Calibrated & Stronger Organic Film Grain
 
 - **Track:** Fix
-- **Version:** 2.5.2
+- **Version:** 2.5.2 (refined in 2.5.3)
 - **Status:** Approved
 - **Related ADR:** `ADR-224`
 
