@@ -357,6 +357,26 @@ public enum SemanticMaskKind: String, Codable, Equatable, Sendable, CaseIterable
     case skin
     case linearGradient
     case radialGradient
+    case brush
+}
+
+public struct MaskBrushStroke: Codable, Equatable, Sendable {
+    public var points: [CurvePoint]
+    public var radius: Double
+    public var feather: Double
+    public var erase: Bool
+
+    public init(
+        points: [CurvePoint] = [],
+        radius: Double = 0.06,
+        feather: Double = 0.5,
+        erase: Bool = false
+    ) {
+        self.points = points
+        self.radius = radius
+        self.feather = feather
+        self.erase = erase
+    }
 }
 
 public struct LocalMask: Codable, Equatable, Sendable, Identifiable {
@@ -369,10 +389,20 @@ public struct LocalMask: Codable, Equatable, Sendable, Identifiable {
     public var contrast: Double
     public var saturation: Double
     public var warmth: Double
+    public var temp: Double
+    public var tint: Double
+    public var highlights: Double
+    public var shadows: Double
+    public var clarity: Double
+    public var dehaze: Double
     public var centerX: Double
     public var centerY: Double
+    public var endX: Double
+    public var endY: Double
     public var radiusX: Double
     public var radiusY: Double
+    public var feather: Double
+    public var brushStrokes: [MaskBrushStroke]
 
     public init(
         id: UUID = UUID(),
@@ -384,10 +414,20 @@ public struct LocalMask: Codable, Equatable, Sendable, Identifiable {
         contrast: Double = 0,
         saturation: Double = 0,
         warmth: Double = 0,
+        temp: Double = 0,
+        tint: Double = 0,
+        highlights: Double = 0,
+        shadows: Double = 0,
+        clarity: Double = 0,
+        dehaze: Double = 0,
         centerX: Double = 0.5,
         centerY: Double = 0.5,
+        endX: Double = 0.5,
+        endY: Double = 0.8,
         radiusX: Double = 0.4,
-        radiusY: Double = 0.4
+        radiusY: Double = 0.4,
+        feather: Double = 0.5,
+        brushStrokes: [MaskBrushStroke] = []
     ) {
         self.id = id
         self.kind = kind
@@ -398,10 +438,47 @@ public struct LocalMask: Codable, Equatable, Sendable, Identifiable {
         self.contrast = contrast
         self.saturation = saturation
         self.warmth = warmth
+        self.temp = temp
+        self.tint = tint
+        self.highlights = highlights
+        self.shadows = shadows
+        self.clarity = clarity
+        self.dehaze = dehaze
         self.centerX = centerX
         self.centerY = centerY
+        self.endX = endX
+        self.endY = endY
         self.radiusX = radiusX
         self.radiusY = radiusY
+        self.feather = feather
+        self.brushStrokes = brushStrokes
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        kind = try c.decode(SemanticMaskKind.self, forKey: .kind)
+        name = try c.decode(String.self, forKey: .name)
+        inverted = try c.decodeIfPresent(Bool.self, forKey: .inverted) ?? false
+        opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? 1
+        exposure = try c.decodeIfPresent(Double.self, forKey: .exposure) ?? 0
+        contrast = try c.decodeIfPresent(Double.self, forKey: .contrast) ?? 0
+        saturation = try c.decodeIfPresent(Double.self, forKey: .saturation) ?? 0
+        warmth = try c.decodeIfPresent(Double.self, forKey: .warmth) ?? 0
+        temp = try c.decodeIfPresent(Double.self, forKey: .temp) ?? 0
+        tint = try c.decodeIfPresent(Double.self, forKey: .tint) ?? 0
+        highlights = try c.decodeIfPresent(Double.self, forKey: .highlights) ?? 0
+        shadows = try c.decodeIfPresent(Double.self, forKey: .shadows) ?? 0
+        clarity = try c.decodeIfPresent(Double.self, forKey: .clarity) ?? 0
+        dehaze = try c.decodeIfPresent(Double.self, forKey: .dehaze) ?? 0
+        centerX = try c.decodeIfPresent(Double.self, forKey: .centerX) ?? 0.5
+        centerY = try c.decodeIfPresent(Double.self, forKey: .centerY) ?? 0.5
+        endX = try c.decodeIfPresent(Double.self, forKey: .endX) ?? 0.5
+        endY = try c.decodeIfPresent(Double.self, forKey: .endY) ?? 0.8
+        radiusX = try c.decodeIfPresent(Double.self, forKey: .radiusX) ?? 0.4
+        radiusY = try c.decodeIfPresent(Double.self, forKey: .radiusY) ?? 0.4
+        feather = try c.decodeIfPresent(Double.self, forKey: .feather) ?? 0.5
+        brushStrokes = try c.decodeIfPresent([MaskBrushStroke].self, forKey: .brushStrokes) ?? []
     }
 }
 

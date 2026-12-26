@@ -17,8 +17,8 @@ public enum SemanticMaskGenerator {
             return faceOvalMask(cgImage, extent: ext)
         case .sky:
             return topGradientMask(extent: ext)
-        case .linearGradient, .radialGradient:
-            return topGradientMask(extent: ext)
+        case .linearGradient, .radialGradient, .brush:
+            return nil
         }
     }
 
@@ -47,7 +47,7 @@ public enum SemanticMaskGenerator {
         f.setValue(r * 0.5, forKey: "inputRadius0")
         f.setValue(r, forKey: "inputRadius1")
         f.setValue(CIColor.white, forKey: "inputColor0")
-        f.setValue(CIColor.clear, forKey: "inputColor1")
+        f.setValue(CIColor.black, forKey: "inputColor1")
         return f.outputImage?.cropped(to: extent)
     }
 
@@ -56,7 +56,7 @@ public enum SemanticMaskGenerator {
         f.setValue(CIVector(x: 0, y: extent.height), forKey: "inputPoint0")
         f.setValue(CIVector(x: 0, y: extent.height * 0.45), forKey: "inputPoint1")
         f.setValue(CIColor.white, forKey: "inputColor0")
-        f.setValue(CIColor.clear, forKey: "inputColor1")
+        f.setValue(CIColor.black, forKey: "inputColor1")
         return f.outputImage?.cropped(to: extent)
     }
 
@@ -66,7 +66,7 @@ public enum SemanticMaskGenerator {
         f.setValue(min(extent.width, extent.height) * 0.2, forKey: "inputRadius0")
         f.setValue(min(extent.width, extent.height) * 0.48, forKey: "inputRadius1")
         f.setValue(CIColor.white, forKey: "inputColor0")
-        f.setValue(CIColor.clear, forKey: "inputColor1")
+        f.setValue(CIColor.black, forKey: "inputColor1")
         return f.outputImage?.cropped(to: extent)
     }
 }

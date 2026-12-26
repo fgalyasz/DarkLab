@@ -206,46 +206,116 @@ public struct InspectorView: View {
             sliderRow("Size", value: binding(\.filmGrain.size), range: 0...1, defaultVal: 0.35)
             sliderRow("Roughness", value: binding(\.filmGrain.roughness), range: 0...1, defaultVal: 0.45)
             sliderRow("Chromaticity", value: binding(\.filmGrain.chromaticity), range: 0...1, defaultVal: 0.15)
+            sliderRow("Shadow Weight", value: binding(\.filmGrain.shadowWeight), range: 0...1, defaultVal: 0.65)
+            sliderRow("Midtone Weight", value: binding(\.filmGrain.midtoneWeight), range: 0...1, defaultVal: 1.0)
+            sliderRow("Highlight Weight", value: binding(\.filmGrain.highlightWeight), range: 0...1, defaultVal: 0.25)
         }
     }
 
     private var masksCard: some View {
         card("Local & Semantic Masks") {
-            HStack {
-                Button("+ Subject") { vm.addMask(.subject, name: "AI Subject") }
+            HStack(spacing: 4) {
+                Button("+ Subj") { vm.addMask(.subject, name: "AI Subject") }
                 Button("+ Sky") { vm.addMask(.sky, name: "AI Sky") }
-                Button("+ Radial") { vm.addMask(.radialGradient, name: "Radial") }
+                Button("+ Bg") { vm.addMask(.background, name: "Background") }
+                Button("+ Skin") { vm.addMask(.skin, name: "Skin") }
             }
             .buttonStyle(.bordered)
             .controlSize(.mini)
-            ForEach(vm.activeRecipe.masks) { m in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(m.name).font(.caption)
-                        Spacer()
-                        Text(String(format: "%+.1f EV", m.exposure)).font(.caption.monospaced())
-                        Button { vm.removeMask(id: m.id) } label: {
-                            Image(systemName: "trash").font(.caption2)
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                    Slider(
-                        value: Binding(
-                            get: { m.exposure },
-                            set: { vm.updateMaskExposure(id: m.id, exposure: $0) }
-                        ),
-                        in: -2.0...2.0
-                    )
+
+            HStack(spacing: 4) {
+                Button("+ Radial") { vm.addMask(.radialGradient, name: "Radial") }
+                Button("+ Linear") { vm.addMask(.linearGradient, name: "Linear") }
+                Button("+ Brush") { vm.addMask(.brush, name: "Brush") }
+                Spacer()
+                Toggle("Overlay", isOn: $vm.showMaskOverlay)
+                    .toggleStyle(.button)
                     .controlSize(.mini)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+
+            ForEach(vm.activeRecipe.masks) { m in
+                let isSelected = (vm.selectedMaskId ?? vm.activeRecipe.masks.first?.id) == m.id
+                HStack(spacing: 4) {
+                    Button {
+                        vm.selectedMaskId = m.id
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.caption2)
+                            Text(m.name).font(.caption).lineLimit(1)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    Spacer()
+                    Button { vm.toggleMaskInvert(id: m.id) } label: {
+                        Image(systemName: m.inverted ? "circle.lefthalf.filled" : "circle.righthalf.filled")
+                            .font(.caption2)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Invert Mask")
+                    Button { vm.removeMask(id: m.id) } label: {
+                        Image(systemName: "trash").font(.caption2)
+                    }
+                    .buttonStyle(.borderless)
                 }
             }
+
+            if let sel = activeSelectedMask {
+                selectedMaskControls(sel)
+            }
         }
+    }
+
+    private var activeSelectedMask: LocalMask? {
+        let id = vm.selectedMaskId ?? vm.activeRecipe.masks.first?.id
+        return vm.activeRecipe.masks.first(where: { $0.id == id })
+    }
+
+    @ViewBuilder
+    private func selectedMaskControls(_ m: LocalMask) -> some View {
+        Divider()
+        if m.kind == .brush {
+            HStack(spacing: 6) {
+                Toggle("Erase", isOn: $vm.brushErase)
+                    .toggleStyle(.button)
+                    .controlSize(.mini)
+                sliderRow("Brush Size", value: $vm.brushRadius, range: 0.02...0.20, defaultVal: 0.06)
+            }
+        } else if m.kind == .radialGradient {
+            sliderRow("Feather", value: maskBinding(m.id, \.feather, "Mask Feather"), range: 0.05...0.95, defaultVal: 0.5)
+        }
+        sliderRow("Opacity", value: maskBinding(m.id, \.opacity, "Mask Opacity"), range: 0...1, defaultVal: 1.0)
+        sliderRow("Exposure", value: maskBinding(m.id, \.exposure, "Mask Exposure"), range: -2...2, defaultVal: 0)
+        sliderRow("Contrast", value: maskBinding(m.id, \.contrast, "Mask Contrast"), range: -1...1, defaultVal: 0)
+        sliderRow("Highlights", value: maskBinding(m.id, \.highlights, "Mask Highlights"), range: -1...1, defaultVal: 0)
+        sliderRow("Shadows", value: maskBinding(m.id, \.shadows, "Mask Shadows"), range: -1...1, defaultVal: 0)
+        sliderRow("Temp", value: maskBinding(m.id, \.temp, "Mask Temp"), range: -2000...2000, defaultVal: 0, format: "%.0f")
+        sliderRow("Tint", value: maskBinding(m.id, \.tint, "Mask Tint"), range: -50...50, defaultVal: 0, format: "%.0f")
+        sliderRow("Saturation", value: maskBinding(m.id, \.saturation, "Mask Saturation"), range: -1...1, defaultVal: 0)
+        sliderRow("Clarity", value: maskBinding(m.id, \.clarity, "Mask Clarity"), range: 0...1, defaultVal: 0)
+        sliderRow("Dehaze", value: maskBinding(m.id, \.dehaze, "Mask Dehaze"), range: -1...1, defaultVal: 0)
+    }
+
+    private func maskBinding(
+        _ id: UUID,
+        _ keyPath: WritableKeyPath<LocalMask, Double>,
+        _ label: String
+    ) -> Binding<Double> {
+        Binding(
+            get: { vm.activeRecipe.masks.first(where: { $0.id == id })?[keyPath: keyPath] ?? 0 },
+            set: { val in
+                vm.updateMask(id: id, label: label) { $0[keyPath: keyPath] = val }
+            }
+        )
     }
 
     private var detailCard: some View {
         card("Detail & De-Smartphone") {
             sliderRow("Sharpening", value: binding(\.detail.sharpening), range: 0...1, defaultVal: 0)
             sliderRow("Luminance NR", value: binding(\.detail.luminanceNR), range: 0...1, defaultVal: 0)
+            sliderRow("Color NR", value: binding(\.detail.colorNR), range: 0...1, defaultVal: 0)
             sliderRow("Halo Cleanup", value: binding(\.detail.deSmartphoneHalo), range: 0...1, defaultVal: 0)
         }
     }

@@ -35,7 +35,8 @@ public struct DevelopCanvasContainerView: View {
                     zoomScale: vm.zoomScale,
                     panOffset: vm.panOffset,
                     showClipping: vm.showClipping,
-                    isHoldingBefore: vm.isHoldingBefore
+                    isHoldingBefore: vm.isHoldingBefore,
+                    maskOverlayImage: vm.activeMaskOverlayCI
                 )
                 .gesture(panGesture(imageSize: imageSize, viewSize: geo.size))
                 .simultaneousGesture(magnificationGesture)
@@ -45,6 +46,10 @@ public struct DevelopCanvasContainerView: View {
 
                 if vm.isCropMode, imageRect.width > 10, imageRect.height > 10 {
                     CropOverlayView(vm: vm, imageRect: imageRect)
+                }
+
+                if !vm.isCropMode, !vm.isEyedropperActive, imageRect.width > 10, imageRect.height > 10 {
+                    MaskCanvasOverlayView(vm: vm, imageRect: imageRect)
                 }
 
                 if vm.isEyedropperActive, imageRect.width > 10, imageRect.height > 10 {

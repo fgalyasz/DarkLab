@@ -58,6 +58,13 @@ public final class StudioViewModel {
     }
     public var isEyedropperActive = false
     public var isHoldingBefore = false
+    public var selectedMaskId: UUID?
+    public var showMaskOverlay = false {
+        didSet { reRenderActive() }
+    }
+    public var brushRadius: Double = 0.06
+    public var brushErase = false
+    public var activeMaskOverlayCI: CIImage?
 
     public var clipboardRecipe: EditRecipe?
     public var autoSyncEnabled = false
@@ -290,6 +297,7 @@ public final class StudioViewModel {
         var r = activeRecipe
         let mask = LocalMask(kind: kind, name: name, exposure: 0.35)
         r.masks.append(mask)
+        selectedMaskId = mask.id
         resolveSingleMask(mask, for: id, from: activePreviewCI ?? activeOriginalCI)
         updateRecipe(r, label: "Add \(name) Mask", recordHistoryNow: true)
     }
@@ -299,14 +307,36 @@ public final class StudioViewModel {
         var r = activeRecipe
         r.masks.removeAll { $0.id == maskId }
         resolvedMasksByAssetId[assetId]?[maskId] = nil
+        if selectedMaskId == maskId { selectedMaskId = r.masks.first?.id }
         updateRecipe(r, label: "Remove Mask", recordHistoryNow: true)
     }
 
     public func updateMaskExposure(id maskId: UUID, exposure: Double) {
+        updateMask(id: maskId, label: "Mask Exposure", recordHistoryNow: false) { $0.exposure = exposure }
+    }
+
+    public func updateMask(
+        id maskId: UUID,
+        label: String = "Mask Adjustment",
+        recordHistoryNow: Bool = false,
+        mutate: (inout LocalMask) -> Void
+    ) {
         var r = activeRecipe
         guard let idx = r.masks.firstIndex(where: { $0.id == maskId }) else { return }
-        r.masks[idx].exposure = exposure
-        updateRecipe(r, label: "Mask Exposure", recordHistoryNow: false)
+        mutate(&r.masks[idx])
+        updateRecipe(r, label: label, recordHistoryNow: recordHistoryNow)
+    }
+
+    public func appendBrushStroke(maskId: UUID, stroke: MaskBrushStroke) {
+        updateMask(id: maskId, label: "Brush Stroke", recordHistoryNow: true) { mask in
+            mask.brushStrokes.append(stroke)
+        }
+    }
+
+    public func toggleMaskInvert(id maskId: UUID) {
+        updateMask(id: maskId, label: "Invert Mask", recordHistoryNow: true) { mask in
+            mask.inverted.toggle()
+        }
     }
 
     private func resolveMasksIfNeeded(for assetId: String) {
@@ -333,6 +363,7 @@ public final class StudioViewModel {
         guard let src = activePreviewCI ?? activeOriginalCI else {
             renderedCI = nil
             uncroppedRenderedCI = nil
+            activeMaskOverlayCI = nil
             histogram = .empty
             renderRevision &+= 1
             return
@@ -340,6 +371,12 @@ public final class StudioViewModel {
         let masks = activeAssetId.flatMap { resolvedMasksByAssetId[$0] } ?? [:]
         let out = RenderPipeline.render(src, recipe: activeRecipe, resolvedMasks: masks, interactivePreview: true)
         renderedCI = out
+        if showMaskOverlay, let selId = selectedMaskId ?? activeRecipe.masks.first?.id,
+           let mask = activeRecipe.masks.first(where: { $0.id == selId }) {
+            activeMaskOverlayCI = MaskCompositeStage.redOverlay(for: mask, resolvedMasks: masks, extent: out.extent)
+        } else {
+            activeMaskOverlayCI = nil
+        }
         if isCropMode {
             var uncropped = activeRecipe
             uncropped.geometry.cropRect = .full

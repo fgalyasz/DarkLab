@@ -270,4 +270,20 @@ final class DarkLabCoreTests: XCTestCase {
         let removedInterior = SplineCurveEvaluator.removePoint(at: 1, from: pts)
         XCTAssertEqual(removedInterior.count, 3)
     }
+
+    func testLocalMaskBackwardCompatibleDecodeAndBrushStrokeRoundTrip() throws {
+        let legacyMaskJSON = #"{"kind":"radialGradient","name":"Old Radial","inverted":false,"opacity":0.8,"exposure":0.5,"contrast":0.1,"saturation":0.0,"warmth":0.0,"centerX":0.5,"centerY":0.5,"radiusX":0.3,"radiusY":0.3}"#
+        let decoded = try JSONDecoder().decode(LocalMask.self, from: Data(legacyMaskJSON.utf8))
+        XCTAssertEqual(decoded.name, "Old Radial")
+        XCTAssertEqual(decoded.temp, 0)
+        XCTAssertEqual(decoded.feather, 0.5)
+        XCTAssertTrue(decoded.brushStrokes.isEmpty)
+
+        var brush = LocalMask(kind: .brush, name: "Brush", exposure: 0.7)
+        brush.brushStrokes = [MaskBrushStroke(points: [CurvePoint(x: 0.2, y: 0.2), CurvePoint(x: 0.8, y: 0.8)], radius: 0.08, feather: 0.4, erase: false)]
+        let data = try JSONEncoder().encode(brush)
+        let roundTrip = try JSONDecoder().decode(LocalMask.self, from: data)
+        XCTAssertEqual(roundTrip.brushStrokes.count, 1)
+        XCTAssertEqual(roundTrip.brushStrokes[0].points.count, 2)
+    }
 }
