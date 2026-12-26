@@ -58,7 +58,9 @@ public final class StudioViewModel {
         didSet { reRenderActive() }
     }
     public var isEyedropperActive = false
+    public var isPickingPortraitFocus = false
     public var isHoldingBefore = false
+    public var showHistoryPanel = true
     public var selectedMaskId: UUID?
     public var showMaskOverlay = false {
         didSet { reRenderActive() }
@@ -95,6 +97,9 @@ public final class StudioViewModel {
     private var loadingThumbnailIds: Set<String> = []
     private var histogramTask: Task<Void, Never>?
     private var historyDebounceTask: Task<Void, Never>?
+    private var pendingHistoryAssetId: String?
+    private var pendingHistoryLabel: String?
+    private var pendingHistoryRecipe: EditRecipe?
 
     public init(
         photoRepo: PhotoLibraryProviding = PhotoLibraryRepository.shared,
@@ -113,6 +118,16 @@ public final class StudioViewModel {
         guard let id = activeAssetId else { return .identity }
         return recipesByAssetId[id] ?? .identity
     }
+
+    public var activeHistoryStack: EditHistoryStack {
+        guard let id = activeAssetId else { return EditHistoryStack(initial: .identity, label: "Original") }
+        return historyByAssetId[id] ?? EditHistoryStack(initial: .identity, label: "Original")
+    }
+
+    public var canUndo: Bool { activeHistoryStack.canUndo }
+    public var canRedo: Bool { activeHistoryStack.canRedo }
+    public var undoLabel: String? { canUndo ? activeHistoryStack.entries[activeHistoryStack.cursor].label : nil }
+    public var redoLabel: String? { canRedo ? activeHistoryStack.entries[activeHistoryStack.cursor + 1].label : nil }
 
     public var selectedAssets: [PhotoAssetItem] {
         let sel = assets.filter { selectedAssetIds.contains($0.id) }
@@ -289,26 +304,55 @@ public final class StudioViewModel {
             recipesByAssetId[id] = recipe
         }
         if historyByAssetId[id] == nil {
-            historyByAssetId[id] = EditHistoryStack(initial: recipe)
+            var stack = EditHistoryStack(initial: .identity, label: "Original")
+            if recipe != .identity {
+                stack.push(recipe, label: "Saved Edits")
+            }
+            historyByAssetId[id] = stack
         }
+    }
+
+    public func flushPendingHistory() {
+        historyDebounceTask?.cancel()
+        historyDebounceTask = nil
+        guard let assetId = pendingHistoryAssetId,
+              let label = pendingHistoryLabel,
+              let recipe = pendingHistoryRecipe else { return }
+        pendingHistoryAssetId = nil
+        pendingHistoryLabel = nil
+        pendingHistoryRecipe = nil
+        var stack = historyByAssetId[assetId] ?? EditHistoryStack(initial: .identity, label: "Original")
+        stack.push(recipe, label: label)
+        historyByAssetId[assetId] = stack
     }
 
     public func updateRecipe(_ recipe: EditRecipe, label: String = "Adjustment", recordHistoryNow: Bool = false) {
         guard let id = activeAssetId else { return }
         recipesByAssetId[id] = recipe
         if recordHistoryNow {
-            historyDebounceTask?.cancel()
-            var stack = historyByAssetId[id] ?? EditHistoryStack()
+            if pendingHistoryLabel != label || pendingHistoryAssetId != id {
+                flushPendingHistory()
+            } else {
+                historyDebounceTask?.cancel()
+                pendingHistoryAssetId = nil
+                pendingHistoryLabel = nil
+                pendingHistoryRecipe = nil
+            }
+            var stack = historyByAssetId[id] ?? EditHistoryStack(initial: .identity, label: "Original")
             stack.push(recipe, label: label)
             historyByAssetId[id] = stack
         } else {
+            if pendingHistoryLabel != label || pendingHistoryAssetId != id {
+                flushPendingHistory()
+            }
+            pendingHistoryAssetId = id
+            pendingHistoryLabel = label
+            pendingHistoryRecipe = recipe
             historyDebounceTask?.cancel()
             historyDebounceTask = Task {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled else { return }
-                var stack = self.historyByAssetId[id] ?? EditHistoryStack()
-                stack.push(recipe, label: label)
-                self.historyByAssetId[id] = stack
+                self.flushPendingHistory()
             }
         }
         if autoSyncEnabled {
@@ -495,7 +539,17 @@ public final class StudioViewModel {
         }
     }
 
+    public func setPortraitFocusPoint(_ normalized: CGPoint, recordHistoryNow: Bool = true) {
+        var r = activeRecipe
+        r.portraitDepth.isEnabled = true
+        r.portraitDepth.focusPointX = min(max(Double(normalized.x), 0), 1)
+        r.portraitDepth.focusPointY = min(max(Double(normalized.y), 0), 1)
+        if recordHistoryNow { isPickingPortraitFocus = false }
+        updateRecipe(r, label: "Portrait Focus", recordHistoryNow: recordHistoryNow)
+    }
+
     public func undo() {
+        flushPendingHistory()
         guard let id = activeAssetId, var stack = historyByAssetId[id], let prev = stack.undo() else { return }
         historyByAssetId[id] = stack
         recipesByAssetId[id] = prev
@@ -504,6 +558,7 @@ public final class StudioViewModel {
     }
 
     public func redo() {
+        flushPendingHistory()
         guard let id = activeAssetId, var stack = historyByAssetId[id], let next = stack.redo() else { return }
         historyByAssetId[id] = stack
         recipesByAssetId[id] = next
@@ -527,6 +582,9 @@ public final class StudioViewModel {
         guard let clip = clipboardRecipe else { return }
         for asset in selectedAssets {
             recipesByAssetId[asset.id] = clip
+            var stack = historyByAssetId[asset.id] ?? EditHistoryStack(initial: .identity, label: "Original")
+            stack.push(clip, label: "Paste Adjustments")
+            historyByAssetId[asset.id] = stack
         }
         reRenderActive()
         statusBanner = "Pasted adjustments to \(selectedAssets.count) photo(s)"
@@ -586,6 +644,7 @@ public final class StudioViewModel {
     }
 
     public func jumpToHistory(index: Int) {
+        flushPendingHistory()
         guard let id = activeAssetId, var stack = historyByAssetId[id],
               let recipe = stack.jump(to: index) else { return }
         historyByAssetId[id] = stack

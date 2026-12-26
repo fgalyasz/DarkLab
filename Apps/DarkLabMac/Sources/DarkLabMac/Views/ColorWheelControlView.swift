@@ -19,15 +19,15 @@ public struct ColorWheelControlView: View {
 
     public var body: some View {
         let radius = size * 0.5
-        let rad = wheel.hue * .pi / 180.0
-        let dist = min(max(wheel.saturation, 0), 1) * (radius - 7)
-        let puckX = radius + CGFloat(cos(rad) * dist)
-        let puckY = radius - CGFloat(sin(rad) * dist)
+        let maxR = Double(radius - 7)
+        let offset = ColorWheelMath.puckOffset(hue: wheel.hue, saturation: wheel.saturation, maxRadius: maxR)
+        let puckX = radius + CGFloat(offset.dx)
+        let puckY = radius + CGFloat(offset.dy)
 
         ZStack {
             Circle()
                 .fill(AngularGradient(
-                    colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red],
+                    colors: [.red, .yellow, .green, .cyan, .blue, Color(red: 1, green: 0, blue: 1), .red],
                     center: .center
                 ))
                 .overlay(
@@ -59,13 +59,13 @@ public struct ColorWheelControlView: View {
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { value in
-                    let dx = Double(value.location.x - radius)
-                    let dy = Double(radius - value.location.y)
-                    let mag = min(hypot(dx, dy) / Double(radius - 7), 1.0)
-                    var deg = atan2(dy, dx) * 180.0 / .pi
-                    if deg < 0 { deg += 360.0 }
-                    wheel.hue = deg
-                    wheel.saturation = mag
+                    let hs = ColorWheelMath.hueSaturation(
+                        dx: Double(value.location.x - radius),
+                        dy: Double(value.location.y - radius),
+                        maxRadius: maxR
+                    )
+                    wheel.hue = hs.hue
+                    wheel.saturation = hs.saturation
                 }
         )
         .onTapGesture(count: 2) {
@@ -116,8 +116,8 @@ public struct ColorGradingCardView: View {
                 get: { wheelBinding.wrappedValue.luminance },
                 set: { val in var w = wheelBinding.wrappedValue; w.luminance = val; wheelBinding.wrappedValue = w }
             ), range: -1...1, defaultVal: 0)
-            gradingSlider("Blending", value: recipeBinding(\.colorGrading.blending), range: 0...1, defaultVal: 0.5)
-            gradingSlider("Balance", value: recipeBinding(\.colorGrading.balance), range: -1...1, defaultVal: 0)
+            gradingSlider("Blending", value: recipeBinding(\.colorGrading.blending, label: "Grading Blending"), range: 0...1, defaultVal: 0.5)
+            gradingSlider("Balance", value: recipeBinding(\.colorGrading.balance, label: "Grading Balance"), range: -1...1, defaultVal: 0)
         }
     }
 
@@ -139,18 +139,18 @@ public struct ColorGradingCardView: View {
                 case .highlights: r.colorGrading.highlights = newVal
                 case .global: r.colorGrading.global = newVal
                 }
-                vm.updateRecipe(r, label: "Color Grading")
+                vm.updateRecipe(r, label: "Color Grading (\(role.rawValue))")
             }
         )
     }
 
-    private func recipeBinding(_ keyPath: WritableKeyPath<EditRecipe, Double>) -> Binding<Double> {
+    private func recipeBinding(_ keyPath: WritableKeyPath<EditRecipe, Double>, label: String) -> Binding<Double> {
         Binding(
             get: { vm.activeRecipe[keyPath: keyPath] },
             set: { newVal in
                 var r = vm.activeRecipe
                 r[keyPath: keyPath] = newVal
-                vm.updateRecipe(r, label: "Color Grading")
+                vm.updateRecipe(r, label: label)
             }
         )
     }

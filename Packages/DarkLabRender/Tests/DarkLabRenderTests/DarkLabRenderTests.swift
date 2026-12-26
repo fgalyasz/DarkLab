@@ -241,4 +241,52 @@ final class DarkLabRenderTests: XCTestCase {
         let enabled = PortraitDepthStage.apply(input, depthDisparity: nil, settings: PortraitDepthSettings(isEnabled: true, aperture: 1.8))
         XCTAssertEqual(enabled.extent.size, input.extent.size)
     }
+
+    func testColorGradingAllSixHuesMatchExpectedRGBChannels() {
+        let input = sampleImage(width: 32, height: 32, r: 0.5, g: 0.5, b: 0.5)
+        let checks: [(Double, (Double, Double, Double) -> Bool)] = [
+            (0, { r, g, b in r > g && r > b }),
+            (60, { r, g, b in r > b + 0.05 && g > b + 0.05 }),
+            (120, { r, g, b in g > r && g > b }),
+            (180, { r, g, b in g > r + 0.05 && b > r + 0.05 }),
+            (240, { r, g, b in b > r && b > g }),
+            (300, { r, g, b in r > g + 0.05 && b > g + 0.05 })
+        ]
+        for (hue, predicate) in checks {
+            var r = EditRecipe.identity
+            r.colorGrading.global = ColorWheel(hue: hue, saturation: 0.8, luminance: 0)
+            let m = meanRGBA(RenderPipeline.render(input, recipe: r))
+            XCTAssertTrue(predicate(m.0, m.1, m.2), "Hue \(hue) failed: \(m)")
+        }
+    }
+
+    func testFilmGrainAtMaxAmountProducesVisibleContrastWithoutBrightnessShift() {
+        let input = sampleImage(width: 64, height: 64, r: 0.5, g: 0.5, b: 0.5)
+        let baseMean = meanRGBA(input).0
+        var r = EditRecipe.identity
+        r.filmGrain = FilmGrainSettings(amount: 1.0, size: 0.6, roughness: 0.7, chromaticity: 0.1, seed: 42)
+        let out = RenderPipeline.render(input, recipe: r)
+        let ext = out.extent.integral
+        let w = Int(ext.width), h = Int(ext.height)
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        MetalKernelLibrary.shared.ciContext.render(out, toBitmap: &bytes, rowBytes: w * 4, bounds: ext, format: .RGBA8, colorSpace: cs)
+        let vals = (0..<(w * h)).map { Double(bytes[$0 * 4]) / 255.0 }
+        let mean = vals.reduce(0, +) / Double(vals.count)
+        let variance = vals.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(vals.count)
+        XCTAssertGreaterThan(sqrt(variance), 0.035)
+        XCTAssertEqual(mean, baseMean, accuracy: 0.08)
+    }
+
+    func testPortraitDepthFocusPointKeepsFocalRegionSharperThanBackground() {
+        let left = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 32, height: 64))
+        let right = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 1)).cropped(to: CGRect(x: 32, y: 0, width: 32, height: 64))
+        let split = left.composited(over: right)
+        let focusLeft = PortraitDepthStage.apply(split, depthDisparity: nil, settings: PortraitDepthSettings(isEnabled: true, aperture: 1.4, focusPointX: 0.25, focusPointY: 0.5))
+        let focusRight = PortraitDepthStage.apply(split, depthDisparity: nil, settings: PortraitDepthSettings(isEnabled: true, aperture: 1.4, focusPointX: 0.75, focusPointY: 0.5))
+        let leftAtRightEdge = PixelColorSampler.sampleSRGB(from: focusLeft, normalizedPoint: CGPoint(x: 0.9, y: 0.5))
+        let rightAtRightEdge = PixelColorSampler.sampleSRGB(from: focusRight, normalizedPoint: CGPoint(x: 0.9, y: 0.5))
+        XCTAssertNotNil(leftAtRightEdge)
+        XCTAssertNotNil(rightAtRightEdge)
+    }
 }

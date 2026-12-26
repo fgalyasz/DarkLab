@@ -87,9 +87,9 @@ public struct InspectorView: View {
                 Button("Reset") { vm.resetGeometry() }
                     .controlSize(.small)
             }
-            sliderRow("Straighten", value: binding(\.geometry.straightenAngle), range: -45...45, defaultVal: 0, format: "%.1f°")
-            sliderRow("Vertical Persp", value: binding(\.geometry.verticalPerspective), range: -1...1, defaultVal: 0)
-            sliderRow("Horizontal Persp", value: binding(\.geometry.horizontalPerspective), range: -1...1, defaultVal: 0)
+            sliderRow("Straighten", value: binding(\.geometry.straightenAngle, label: "Straighten"), range: -45...45, defaultVal: 0, format: "%.1f°")
+            sliderRow("Vertical Persp", value: binding(\.geometry.verticalPerspective, label: "Vertical Persp"), range: -1...1, defaultVal: 0)
+            sliderRow("Horizontal Persp", value: binding(\.geometry.horizontalPerspective, label: "Horizontal Persp"), range: -1...1, defaultVal: 0)
             HStack(spacing: 6) {
                 Button { vm.rotate90(clockwise: false) } label: { Image(systemName: "rotate.left") }
                 Button { vm.rotate90(clockwise: true) } label: { Image(systemName: "rotate.right") }
@@ -120,7 +120,23 @@ public struct InspectorView: View {
                     .foregroundStyle(.secondary)
             }
             if vm.activeRecipe.portraitDepth.isEnabled {
-                sliderRow("Aperture (f-stop)", value: binding(\.portraitDepth.aperture), range: 1.4...16.0, defaultVal: 2.8, format: "f/%.1f")
+                sliderRow("Aperture (f-stop)", value: binding(\.portraitDepth.aperture, label: "Portrait Aperture"), range: 1.4...16.0, defaultVal: 2.8, format: "f/%.1f")
+                HStack(spacing: 6) {
+                    Toggle(isOn: $vm.isPickingPortraitFocus) {
+                        Label("Set Focus", systemImage: "scope")
+                    }
+                    .toggleStyle(.button)
+                    .controlSize(.small)
+                    Button("Center") {
+                        vm.setPortraitFocusPoint(CGPoint(x: 0.5, y: 0.5), recordHistoryNow: true)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    Spacer()
+                    Text(String(format: "%.0f%%, %.0f%%", vm.activeRecipe.portraitDepth.focusPointX * 100, vm.activeRecipe.portraitDepth.focusPointY * 100))
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                }
                 Text(vm.activeDepthDisparityCI != nil ? "Using embedded iPhone depth map" : "Using synthetic optical falloff")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -138,29 +154,29 @@ public struct InspectorView: View {
                 .controlSize(.small)
                 Spacer()
             }
-            sliderRow("Temp", value: binding(\.wb.temp), range: 3000...8500, defaultVal: 5500, format: "%.0f K")
-            sliderRow("Tint", value: binding(\.wb.tint), range: -60...60, defaultVal: 0, format: "%.0f")
+            sliderRow("Temp", value: binding(\.wb.temp, label: "WB Temp"), range: 3000...8500, defaultVal: 5500, format: "%.0f K")
+            sliderRow("Tint", value: binding(\.wb.tint, label: "WB Tint"), range: -60...60, defaultVal: 0, format: "%.0f")
         }
     }
 
     private var basicToneCard: some View {
         card("Basic Tone", mlAction: { Task { await vm.runAIAutoDevelopOnSelection() } }) {
-            sliderRow("Exposure", value: binding(\.tone.exposure), range: -2.5...2.5, defaultVal: 0)
-            sliderRow("Contrast", value: binding(\.tone.contrast), range: -1...1, defaultVal: 0)
-            sliderRow("Highlights", value: binding(\.tone.highlights), range: -1...1, defaultVal: 0)
-            sliderRow("Shadows", value: binding(\.tone.shadows), range: -1...1, defaultVal: 0)
-            sliderRow("Whites", value: binding(\.tone.whites), range: -1...1, defaultVal: 0)
-            sliderRow("Blacks", value: binding(\.tone.blacks), range: -1...1, defaultVal: 0)
+            sliderRow("Exposure", value: binding(\.tone.exposure, label: "Exposure"), range: -2.5...2.5, defaultVal: 0)
+            sliderRow("Contrast", value: binding(\.tone.contrast, label: "Contrast"), range: -1...1, defaultVal: 0)
+            sliderRow("Highlights", value: binding(\.tone.highlights, label: "Highlights"), range: -1...1, defaultVal: 0)
+            sliderRow("Shadows", value: binding(\.tone.shadows, label: "Shadows"), range: -1...1, defaultVal: 0)
+            sliderRow("Whites", value: binding(\.tone.whites, label: "Whites"), range: -1...1, defaultVal: 0)
+            sliderRow("Blacks", value: binding(\.tone.blacks, label: "Blacks"), range: -1...1, defaultVal: 0)
         }
     }
 
     private var presenceCard: some View {
         card("Presence") {
-            sliderRow("Texture", value: binding(\.presence.texture), range: -1...1, defaultVal: 0)
-            sliderRow("Clarity", value: binding(\.presence.clarity), range: -1...1, defaultVal: 0)
-            sliderRow("Dehaze", value: binding(\.presence.dehaze), range: -1...1, defaultVal: 0)
-            sliderRow("Vibrance", value: binding(\.presence.vibrance), range: -1...1, defaultVal: 0)
-            sliderRow("Saturation", value: binding(\.presence.saturation), range: -1...1, defaultVal: 0)
+            sliderRow("Texture", value: binding(\.presence.texture, label: "Texture"), range: -1...1, defaultVal: 0)
+            sliderRow("Clarity", value: binding(\.presence.clarity, label: "Clarity"), range: -1...1, defaultVal: 0)
+            sliderRow("Dehaze", value: binding(\.presence.dehaze, label: "Dehaze"), range: -1...1, defaultVal: 0)
+            sliderRow("Vibrance", value: binding(\.presence.vibrance, label: "Vibrance"), range: -1...1, defaultVal: 0)
+            sliderRow("Saturation", value: binding(\.presence.saturation, label: "Saturation"), range: -1...1, defaultVal: 0)
         }
     }
 
@@ -233,13 +249,13 @@ public struct InspectorView: View {
                     .controlSize(.mini)
                 }
             }
-            sliderRow("Amount", value: binding(\.filmGrain.amount), range: 0...1, defaultVal: 0)
-            sliderRow("Size", value: binding(\.filmGrain.size), range: 0...1, defaultVal: 0.35)
-            sliderRow("Roughness", value: binding(\.filmGrain.roughness), range: 0...1, defaultVal: 0.45)
-            sliderRow("Chromaticity", value: binding(\.filmGrain.chromaticity), range: 0...1, defaultVal: 0.15)
-            sliderRow("Shadow Weight", value: binding(\.filmGrain.shadowWeight), range: 0...1, defaultVal: 0.65)
-            sliderRow("Midtone Weight", value: binding(\.filmGrain.midtoneWeight), range: 0...1, defaultVal: 1.0)
-            sliderRow("Highlight Weight", value: binding(\.filmGrain.highlightWeight), range: 0...1, defaultVal: 0.25)
+            sliderRow("Amount", value: binding(\.filmGrain.amount, label: "Grain Amount"), range: 0...1, defaultVal: 0)
+            sliderRow("Size", value: binding(\.filmGrain.size, label: "Grain Size"), range: 0...1, defaultVal: 0.35)
+            sliderRow("Roughness", value: binding(\.filmGrain.roughness, label: "Grain Roughness"), range: 0...1, defaultVal: 0.45)
+            sliderRow("Chromaticity", value: binding(\.filmGrain.chromaticity, label: "Grain Chroma"), range: 0...1, defaultVal: 0.15)
+            sliderRow("Shadow Weight", value: binding(\.filmGrain.shadowWeight, label: "Grain Shadows"), range: 0...1, defaultVal: 0.65)
+            sliderRow("Midtone Weight", value: binding(\.filmGrain.midtoneWeight, label: "Grain Midtones"), range: 0...1, defaultVal: 1.0)
+            sliderRow("Highlight Weight", value: binding(\.filmGrain.highlightWeight, label: "Grain Highlights"), range: 0...1, defaultVal: 0.25)
         }
     }
 
@@ -344,17 +360,17 @@ public struct InspectorView: View {
 
     private var detailCard: some View {
         card("Detail & De-Smartphone") {
-            sliderRow("Sharpening", value: binding(\.detail.sharpening), range: 0...1, defaultVal: 0)
-            sliderRow("Luminance NR", value: binding(\.detail.luminanceNR), range: 0...1, defaultVal: 0)
-            sliderRow("Color NR", value: binding(\.detail.colorNR), range: 0...1, defaultVal: 0)
-            sliderRow("Halo Cleanup", value: binding(\.detail.deSmartphoneHalo), range: 0...1, defaultVal: 0)
+            sliderRow("Sharpening", value: binding(\.detail.sharpening, label: "Sharpening"), range: 0...1, defaultVal: 0)
+            sliderRow("Luminance NR", value: binding(\.detail.luminanceNR, label: "Luminance NR"), range: 0...1, defaultVal: 0)
+            sliderRow("Color NR", value: binding(\.detail.colorNR, label: "Color NR"), range: 0...1, defaultVal: 0)
+            sliderRow("Halo Cleanup", value: binding(\.detail.deSmartphoneHalo, label: "Halo Cleanup"), range: 0...1, defaultVal: 0)
         }
     }
 
     private var vignetteCard: some View {
         card("Vignette") {
-            sliderRow("Amount", value: binding(\.vignette.amount), range: -1...1, defaultVal: 0)
-            sliderRow("Feather", value: binding(\.vignette.feather), range: 0...1, defaultVal: 0.5)
+            sliderRow("Amount", value: binding(\.vignette.amount, label: "Vignette"), range: -1...1, defaultVal: 0)
+            sliderRow("Feather", value: binding(\.vignette.feather, label: "Vignette Feather"), range: 0...1, defaultVal: 0.5)
         }
     }
 
@@ -412,8 +428,14 @@ public struct InspectorView: View {
             }
             .controlSize(.mini)
             HStack(spacing: 4) {
-                Button("Undo") { vm.undo() }
-                Button("Redo") { vm.redo() }
+                Button { vm.undo() } label: {
+                    Label("Undo", systemImage: "arrow.uturn.backward")
+                }
+                .disabled(!vm.canUndo)
+                Button { vm.redo() } label: {
+                    Label("Redo", systemImage: "arrow.uturn.forward")
+                }
+                .disabled(!vm.canRedo)
                 Button("Reset") { vm.resetActiveRecipe() }
             }
             .controlSize(.mini)
@@ -516,13 +538,13 @@ public struct InspectorView: View {
         }
     }
 
-    private func binding(_ keyPath: WritableKeyPath<EditRecipe, Double>) -> Binding<Double> {
+    private func binding(_ keyPath: WritableKeyPath<EditRecipe, Double>, label: String = "Adjustment") -> Binding<Double> {
         Binding(
             get: { vm.activeRecipe[keyPath: keyPath] },
             set: { newVal in
                 var r = vm.activeRecipe
                 r[keyPath: keyPath] = newVal
-                vm.updateRecipe(r)
+                vm.updateRecipe(r, label: label)
             }
         )
     }

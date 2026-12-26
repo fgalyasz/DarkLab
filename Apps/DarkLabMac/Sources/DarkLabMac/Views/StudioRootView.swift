@@ -41,6 +41,21 @@ public struct StudioRootView: View {
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 if vm.workspaceMode == .develop {
+                    Button { vm.undo() } label: {
+                        Label("Undo", systemImage: "arrow.uturn.backward")
+                    }
+                    .disabled(!vm.canUndo)
+                    .help(vm.undoLabel.map { "Undo \($0)" } ?? "Nothing to Undo")
+
+                    Button { vm.redo() } label: {
+                        Label("Redo", systemImage: "arrow.uturn.forward")
+                    }
+                    .disabled(!vm.canRedo)
+                    .help(vm.redoLabel.map { "Redo \($0)" } ?? "Nothing to Redo")
+
+                    Toggle(isOn: $vm.showHistoryPanel) {
+                        Label("History", systemImage: "clock.arrow.circlepath")
+                    }
                     Toggle(isOn: $vm.isCropMode) {
                         Label("Crop", systemImage: "crop")
                     }
@@ -90,6 +105,10 @@ public struct StudioRootView: View {
 
     private var developStudioView: some View {
         HStack(spacing: 0) {
+            if vm.showHistoryPanel {
+                ActionHistoryPanelView(vm: vm)
+                Divider()
+            }
             VStack(spacing: 0) {
                 ZStack(alignment: .topLeading) {
                     DevelopCanvasContainerView(vm: vm)
