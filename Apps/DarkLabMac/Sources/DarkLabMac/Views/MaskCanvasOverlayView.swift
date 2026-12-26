@@ -17,7 +17,7 @@ public struct MaskCanvasOverlayView: View {
     }
 
     public var body: some View {
-        if let mask = activeMask, !vm.isCropMode, !vm.isEyedropperActive {
+        if let mask = activeMask, !vm.isCropMode, !vm.isStraightenMode, !vm.isEyedropperActive {
             switch mask.kind {
             case .radialGradient:
                 radialHandles(mask)

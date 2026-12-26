@@ -671,4 +671,40 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertGreaterThan(FilmGrainPreset.portra400Fine.settings.chromaticity, 0.0)
         XCTAssertGreaterThan(FilmGrainPreset.cinestill800T.settings.chromaticity, 0.0)
     }
+
+    func testStraightenMathAndIndependentRecipeSync() {
+        XCTAssertNil(StraightenMath.referenceLineDeltaDegrees(from: .zero, to: CGPoint(x: 4, y: 3)))
+
+        let hUpRight = StraightenMath.referenceLineDeltaDegrees(from: CGPoint(x: 0, y: 100), to: CGPoint(x: 100, y: 90))!
+        let hUpRightRev = StraightenMath.referenceLineDeltaDegrees(from: CGPoint(x: 100, y: 90), to: CGPoint(x: 0, y: 100))!
+        XCTAssertEqual(hUpRight, 5.7106, accuracy: 0.01)
+        XCTAssertEqual(hUpRight, hUpRightRev, accuracy: 1e-6)
+
+        let hDownRight = StraightenMath.referenceLineDeltaDegrees(from: CGPoint(x: 0, y: 100), to: CGPoint(x: 100, y: 110))!
+        XCTAssertEqual(hDownRight, -5.7106, accuracy: 0.01)
+
+        let vLeanRight = StraightenMath.referenceLineDeltaDegrees(from: CGPoint(x: 100, y: 100), to: CGPoint(x: 110, y: 0))!
+        let vLeanRightRev = StraightenMath.referenceLineDeltaDegrees(from: CGPoint(x: 110, y: 0), to: CGPoint(x: 100, y: 100))!
+        XCTAssertEqual(vLeanRight, -5.7106, accuracy: 0.01)
+        XCTAssertEqual(vLeanRight, vLeanRightRev, accuracy: 1e-6)
+
+        XCTAssertEqual(StraightenMath.combinedAngle(current: 42.0, delta: 10.0), 45.0, accuracy: 1e-6)
+        XCTAssertEqual(StraightenMath.combinedAngle(current: -42.0, delta: -10.0), -45.0, accuracy: 1e-6)
+        XCTAssertGreaterThan(StraightenMath.inscribedScale(angleDegrees: 10.0, aspect: 1.5), 1.0)
+        XCTAssertEqual(StraightenMath.inscribedScale(angleDegrees: 0.0, aspect: 1.5), 1.0, accuracy: 1e-6)
+
+        var src = EditRecipe.identity
+        src.geometry.straightenAngle = 4.5
+        src.enabledSections.straighten = false
+        src.geometry.cropRect = CropRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)
+        let dst = EditRecipe.identity
+        let straightOnly = RecipeSync.apply(groups: [.straighten], from: src, to: dst)
+        XCTAssertEqual(straightOnly.geometry.straightenAngle, 4.5, accuracy: 1e-6)
+        XCTAssertFalse(straightOnly.enabledSections.straighten)
+        XCTAssertEqual(straightOnly.geometry.cropRect, .full)
+
+        let geoOnly = RecipeSync.apply(groups: [.geometry], from: src, to: dst)
+        XCTAssertEqual(geoOnly.geometry.cropRect, src.geometry.cropRect)
+        XCTAssertEqual(geoOnly.geometry.straightenAngle, 0.0, accuracy: 1e-6)
+    }
 }

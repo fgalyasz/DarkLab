@@ -14,6 +14,7 @@ public enum EditActionKind: String, Codable, Equatable, Sendable {
     case detail
     case vignette
     case geometry
+    case straighten
     case portraitDepth
     case preset
     case aiAutoDevelop

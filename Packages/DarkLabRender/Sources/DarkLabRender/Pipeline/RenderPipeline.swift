@@ -11,7 +11,9 @@ public enum RenderPipeline {
         interactivePreview: Bool = false
     ) -> CIImage {
         let on = recipe.enabledSections
-        var img = on.geometry ? GeometryStage.apply(input, geometry: recipe.geometry) : input
+        var img = (on.geometry || on.straighten)
+            ? GeometryStage.apply(input, geometry: recipe.geometry, applyStraighten: on.straighten, applyCropAndTransform: on.geometry)
+            : input
         img = PortraitDepthStage.apply(img, depthDisparity: depthDisparity, settings: recipe.portraitDepth)
         if on.whiteBalance { img = WhiteBalanceStage.apply(img, wb: recipe.wb) }
         if on.tone { img = BasicToneStage.apply(img, tone: recipe.tone) }

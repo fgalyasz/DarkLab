@@ -35,6 +35,13 @@ struct DarkLabMacApp: App {
             }
             exit(0)
         }
+        if let idx = CommandLine.arguments.firstIndex(of: "--straighten-verify"),
+           idx + 1 < CommandLine.arguments.count {
+            MainActor.assumeIsolated {
+                Self.runStraightenVerify(outPath: URL(fileURLWithPath: CommandLine.arguments[idx + 1]))
+            }
+            exit(0)
+        }
     }
 
     @MainActor
@@ -107,6 +114,32 @@ struct DarkLabMacApp: App {
         print("DEVELOP_VERIFY_OK path=\(outPath.path)")
     }
 
+    @MainActor
+    private static func runStraightenVerify(outPath: URL) {
+        let vm = StudioViewModel()
+        let demo = SampleShootGenerator.ensureDemoShoot()
+        vm.assets = demo
+        vm.activeAssetId = demo.first?.id
+        vm.workspaceMode = .develop
+        if let url = demo.first?.localURL, let ci = CIImage(contentsOf: url) {
+            vm.activeOriginalCI = ci
+            vm.activePreviewCI = ci
+            var r = EditRecipe.identity
+            r.geometry.straightenAngle = 4.2
+            vm.recipesByAssetId[demo[0].id] = r
+            vm.isStraightenMode = true
+            vm.reRenderActive()
+        }
+        let view = StudioRootView(vm: vm, updateVM: UpdateViewModel(), tetherVM: TetherViewModel())
+            .frame(width: 1280, height: 860)
+            .preferredColorScheme(.dark)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1.0
+        guard let cg = renderer.cgImage else { exit(1) }
+        try? PrintExporter.export(CIImage(cgImage: cg), recipe: .identity, format: .png, to: outPath)
+        print("STRAIGHTEN_VERIFY_OK path=\(outPath.path)")
+    }
+
     var body: some Scene {
         WindowGroup("DarkLab") {
             StudioRootView(vm: vm, updateVM: updateVM, tetherVM: tetherVM)
@@ -115,6 +148,9 @@ struct DarkLabMacApp: App {
         }
         .commands {
             CommandMenu("Develop") {
+                Button("Straighten Tool") { vm.isStraightenMode.toggle() }
+                    .keyboardShortcut("l", modifiers: [])
+                    .disabled(vm.workspaceMode != .develop)
                 Button("Crop Tool") { vm.isCropMode.toggle() }
                     .keyboardShortcut("c", modifiers: [])
                     .disabled(vm.workspaceMode != .develop)

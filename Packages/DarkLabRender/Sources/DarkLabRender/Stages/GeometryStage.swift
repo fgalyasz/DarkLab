@@ -4,11 +4,20 @@ import Foundation
 
 public enum GeometryStage {
     public static func apply(_ image: CIImage, geometry: GeometrySettings) -> CIImage {
+        apply(image, geometry: geometry, applyStraighten: true, applyCropAndTransform: true)
+    }
+
+    public static func apply(
+        _ image: CIImage,
+        geometry: GeometrySettings,
+        applyStraighten: Bool,
+        applyCropAndTransform: Bool
+    ) -> CIImage {
         guard image.extent.width > 1, image.extent.height > 1 else { return image }
-        var out = applyOrientation(image, geometry: geometry)
-        out = applyPerspective(out, geometry: geometry)
-        out = applyStraighten(out, geometry: geometry)
-        return applyCrop(out, cropRect: geometry.cropRect)
+        var out = applyCropAndTransform ? applyOrientation(image, geometry: geometry) : image
+        if applyCropAndTransform { out = applyPerspective(out, geometry: geometry) }
+        if applyStraighten { out = applyStraightenRotation(out, angle: geometry.straightenAngle) }
+        return applyCropAndTransform ? applyCrop(out, cropRect: geometry.cropRect) : out
     }
 
     private static func applyOrientation(_ image: CIImage, geometry: GeometrySettings) -> CIImage {
@@ -69,19 +78,15 @@ public enum GeometryStage {
         return normalizeOrigin((f.outputImage ?? image).cropped(to: safeRect))
     }
 
-    private static func applyStraighten(_ image: CIImage, geometry: GeometrySettings) -> CIImage {
-        guard abs(geometry.straightenAngle) > 0.01 else { return image }
+    private static func applyStraightenRotation(_ image: CIImage, angle: Double) -> CIImage {
+        guard abs(angle) > 0.01 else { return image }
         let ext = image.extent
-        let rad = -geometry.straightenAngle * .pi / 180.0
-        let cx = ext.midX
-        let cy = ext.midY
-        let aspect = ext.width / max(ext.height, 1)
-        let inscribed = max(abs(cos(rad)) + abs(sin(rad)) * aspect, abs(cos(rad)) + abs(sin(rad)) / max(aspect, 0.1))
-        let scale = geometry.cropRect == .full ? inscribed : 1.0
-        let t = CGAffineTransform(translationX: cx, y: cy)
+        let rad = -angle * .pi / 180.0
+        let scale = StraightenMath.inscribedScale(angleDegrees: angle, aspect: ext.width / max(ext.height, 1))
+        let t = CGAffineTransform(translationX: ext.midX, y: ext.midY)
             .scaledBy(x: scale, y: scale)
             .rotated(by: rad)
-            .translatedBy(x: -cx, y: -cy)
+            .translatedBy(x: -ext.midX, y: -ext.midY)
         return normalizeOrigin(image.transformed(by: t).cropped(to: ext))
     }
 

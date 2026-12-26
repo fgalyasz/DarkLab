@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.0 - 2026-12-26
+
+- **Standalone Straighten & Interactive Horizon Level Tool (`FR-446`–`FR-451`, `ADR-225`):**
+  - Decoupled Straighten from `Crop & Geometry` via `DevelopSection.straighten`, `SectionToggles.straighten` (backward-compatible JSON decode defaulting to `true`), `EditActionKind.straighten`, and `RecipeGroup.straighten`.
+  - Updated `GeometryStage.apply(_:geometry:applyStraighten:applyCropAndTransform:)` and `RenderPipeline.render` so Straighten and Crop/Transform toggle, apply, and reset independently with consistent corner-free inscribed scaling (`StraightenMath.inscribedScale`).
+  - Added pure `StraightenMath` in `DarkLabCore` for horizon/vertical reference-line leveling and `HorizonStraightenDetector` in `DarkLabAI` using Vision `VNDetectHorizonRequest` for one-click AI Auto-Level without modifying `cropRect`.
+  - Added a dedicated `Straighten` card in `InspectorView` (own on/off switch, `AI` auto-level, `Level Tool`, `-0.5°`/`+0.5°` nudge, independent `Reset`, live `-45°...+45°` Angle slider), Develop toolbar toggle, `L` keyboard shortcut, and interactive canvas `StraightenOverlayView` with spirit-level alignment grid, drag-to-level reference line + live angle badge, and floating Straighten HUD.
+
 ## 2.5.3 - 2026-12-26
 
 - **Balanced Organic Film Grain Calibration (`FR-443`–`FR-445`, `ADR-224`):**

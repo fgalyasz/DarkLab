@@ -646,4 +646,46 @@ final class DarkLabMacTests: XCTestCase {
         vm.undo()
         XCTAssertEqual(vm.activeRecipe.tone.exposure, -1.4, accuracy: 0.001)
     }
+
+    @MainActor
+    func testStandaloneStraightenModeReferenceLineNudgeResetAndCropIndependence() async {
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
+        await vm.bootstrap()
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+
+        vm.isCropMode = true
+        XCTAssertTrue(vm.isCropMode)
+        vm.isStraightenMode = true
+        XCTAssertTrue(vm.isStraightenMode)
+        XCTAssertFalse(vm.isCropMode)
+
+        var r = vm.activeRecipe
+        r.geometry.cropRect = CropRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)
+        r.geometry.rotation90 = 90
+        vm.updateRecipe(r, label: "Crop Setup", recordHistoryNow: true)
+
+        vm.applyStraightenReferenceLine(from: CGPoint(x: 0, y: 100), to: CGPoint(x: 100, y: 90))
+        XCTAssertEqual(vm.activeRecipe.geometry.straightenAngle, 5.7, accuracy: 0.05)
+        XCTAssertEqual(vm.activeHistoryStack.entries.last?.actionKind, .straighten)
+
+        vm.nudgeStraighten(by: 0.5)
+        XCTAssertEqual(vm.activeRecipe.geometry.straightenAngle, 6.2, accuracy: 0.05)
+
+        vm.setSectionEnabled(.straighten, false)
+        XCTAssertFalse(vm.isStraightenMode)
+        XCTAssertTrue(vm.activeRecipe.enabledSections.geometry)
+
+        vm.setSectionEnabled(.geometry, false)
+        XCTAssertEqual(vm.activeRecipe.geometry.straightenAngle, 6.2, accuracy: 0.05)
+
+        vm.resetGeometry()
+        XCTAssertEqual(vm.activeRecipe.geometry.cropRect, .full)
+        XCTAssertEqual(vm.activeRecipe.geometry.rotation90, 0)
+        XCTAssertEqual(vm.activeRecipe.geometry.straightenAngle, 6.2, accuracy: 0.05)
+
+        vm.resetStraighten()
+        XCTAssertEqual(vm.activeRecipe.geometry.straightenAngle, 0.0, accuracy: 1e-6)
+        vm.undo()
+        XCTAssertEqual(vm.activeRecipe.geometry.straightenAngle, 6.2, accuracy: 0.05)
+    }
 }

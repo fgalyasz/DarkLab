@@ -67,6 +67,11 @@ public final class StudioViewModel {
     public var panOffset: CGSize = .zero
     public var isCropMode = false {
         didSet {
+            if isCropMode {
+                isStraightenMode = false
+                isEyedropperActive = false
+                isPickingPortraitFocus = false
+            }
             if isCropMode && !activeRecipe.enabledSections.geometry {
                 setSectionEnabled(.geometry, true)
             } else {
@@ -74,6 +79,19 @@ public final class StudioViewModel {
             }
         }
     }
+    public var isStraightenMode = false {
+        didSet {
+            if isStraightenMode {
+                isCropMode = false
+                isEyedropperActive = false
+                isPickingPortraitFocus = false
+            }
+            if isStraightenMode && !activeRecipe.enabledSections.straighten {
+                setSectionEnabled(.straighten, true)
+            }
+        }
+    }
+    public var isAdjustingStraightenSlider = false
     public var isEyedropperActive = false
     public var isPickingPortraitFocus = false
     public var isHoldingBefore = false
@@ -442,10 +460,9 @@ public final class StudioViewModel {
         if pendingHistoryAssetId != nil {
             flushPendingHistory()
         }
-        let prevGeo = recipesByAssetId[id]?.geometry
-        let prevGeoEnabled = recipesByAssetId[id]?.enabledSections.geometry
+        let prev = recipesByAssetId[id]
         recipesByAssetId[id] = recipe
-        if prevGeo != recipe.geometry || prevGeoEnabled != recipe.enabledSections.geometry {
+        if spatialStateChanged(from: prev, to: recipe) {
             resolvedMasksByAssetId[id] = nil
             resolveMasksIfNeeded(for: id)
         }
@@ -486,10 +503,9 @@ public final class StudioViewModel {
         recordHistoryNow: Bool = false
     ) {
         guard let id = activeAssetId else { return }
-        let prevGeo = recipesByAssetId[id]?.geometry
-        let prevGeoEnabled = recipesByAssetId[id]?.enabledSections.geometry
+        let prev = recipesByAssetId[id]
         recipesByAssetId[id] = recipe
-        if prevGeo != recipe.geometry || prevGeoEnabled != recipe.enabledSections.geometry {
+        if spatialStateChanged(from: prev, to: recipe) {
             resolvedMasksByAssetId[id] = nil
             resolveMasksIfNeeded(for: id)
         }
@@ -538,6 +554,7 @@ public final class StudioViewModel {
         r.setSectionEnabled(section, enabled)
         if !enabled {
             if section == .geometry { isCropMode = false }
+            if section == .straighten { isStraightenMode = false }
             if section == .whiteBalance { isEyedropperActive = false }
             if section == .portraitDepth { isPickingPortraitFocus = false }
         }
@@ -613,8 +630,11 @@ public final class StudioViewModel {
             return
         }
         let geoEnabled = recipesByAssetId[assetId]?.enabledSections.geometry ?? true
+        let straightEnabled = recipesByAssetId[assetId]?.enabledSections.straighten ?? true
         let geometry = recipesByAssetId[assetId]?.geometry ?? GeometrySettings()
-        let aligned = geoEnabled ? GeometryStage.apply(source, geometry: geometry) : source
+        let aligned = (geoEnabled || straightEnabled)
+            ? GeometryStage.apply(source, geometry: geometry, applyStraighten: straightEnabled, applyCropAndTransform: geoEnabled)
+            : source
         guard let cg = MetalKernelLibrary.shared.ciContext.createCGImage(aligned, from: aligned.extent),
               let generated = SemanticMaskGenerator.generateMask(for: mask.kind, in: cg) else {
             return
@@ -727,8 +747,62 @@ public final class StudioViewModel {
     public func resetGeometry() {
         var r = activeRecipe
         r.enabledSections.geometry = true
-        r.geometry = GeometrySettings()
+        let keepAngle = r.geometry.straightenAngle
+        r.geometry = GeometrySettings(straightenAngle: keepAngle)
         updateRecipe(r, label: "Reset Crop & Geometry", recordHistoryNow: true)
+    }
+
+    public func setStraightenAngle(_ degrees: Double, commit: Bool, label: String = "Straighten") {
+        var r = activeRecipe
+        r.enabledSections.straighten = true
+        r.geometry.straightenAngle = StraightenMath.roundTenth(StraightenMath.clampAngle(degrees))
+        let detail = String(format: "%+.1f°", r.geometry.straightenAngle)
+        if commit {
+            updateRecipe(r, label: label, detail: detail, actionKind: .straighten, recordHistoryNow: true)
+        } else {
+            previewRecipe(r)
+        }
+    }
+
+    public func nudgeStraighten(by delta: Double) {
+        setStraightenAngle(activeRecipe.geometry.straightenAngle + delta, commit: true)
+    }
+
+    public func applyStraightenReferenceLine(from start: CGPoint, to end: CGPoint) {
+        guard let delta = StraightenMath.referenceLineDeltaDegrees(from: start, to: end) else { return }
+        let next = StraightenMath.combinedAngle(current: activeRecipe.geometry.straightenAngle, delta: delta)
+        setStraightenAngle(next, commit: true, label: "Level Horizon")
+    }
+
+    public func runAutoStraighten() async {
+        guard let asset = activeAsset, let cg = await loadUnstraightenedCGImage(for: asset) else { return }
+        guard let angle = HorizonStraightenDetector.detectAngle(in: cg) else {
+            statusBanner = "No clear horizon detected; adjust Straighten manually."
+            return
+        }
+        setStraightenAngle(angle, commit: true, label: "Auto Straighten")
+        statusBanner = String(format: "Auto Straighten: %+.1f°", angle)
+    }
+
+    public func resetStraighten() {
+        var r = activeRecipe
+        r.enabledSections.straighten = true
+        r.geometry.straightenAngle = 0
+        updateRecipe(r, label: "Reset Straighten", detail: "0.0°", actionKind: .straighten, recordHistoryNow: true)
+    }
+
+    private func loadUnstraightenedCGImage(for asset: PhotoAssetItem) async -> CGImage? {
+        guard let baseCI = await loadBaseCIImage(for: asset) else { return nil }
+        var recipe = recipesByAssetId[asset.id] ?? .identity
+        recipe.enabledSections.straighten = false
+        let rendered = RenderPipeline.render(baseCI, recipe: recipe, interactivePreview: true)
+        return MetalKernelLibrary.shared.ciContext.createCGImage(rendered, from: rendered.extent)
+    }
+
+    private func spatialStateChanged(from old: EditRecipe?, to new: EditRecipe) -> Bool {
+        old?.geometry != new.geometry
+            || old?.enabledSections.geometry != new.enabledSections.geometry
+            || old?.enabledSections.straighten != new.enabledSections.straighten
     }
 
     private func scheduleHistogramUpdate(for image: CIImage) {
@@ -757,11 +831,10 @@ public final class StudioViewModel {
     public func undo() {
         flushPendingHistory()
         guard let id = activeAssetId, var stack = historyByAssetId[id], let prev = stack.undo() else { return }
-        let prevGeo = recipesByAssetId[id]?.geometry
-        let prevGeoEnabled = recipesByAssetId[id]?.enabledSections.geometry
+        let old = recipesByAssetId[id]
         historyByAssetId[id] = stack
         recipesByAssetId[id] = prev
-        if prevGeo != prev.geometry || prevGeoEnabled != prev.enabledSections.geometry { resolvedMasksByAssetId[id] = nil }
+        if spatialStateChanged(from: old, to: prev) { resolvedMasksByAssetId[id] = nil }
         syncPresetUIFromActiveRecipe()
         persistHistoryStep(for: id)
         resolveMasksIfNeeded(for: id)
@@ -771,11 +844,10 @@ public final class StudioViewModel {
     public func redo() {
         flushPendingHistory()
         guard let id = activeAssetId, var stack = historyByAssetId[id], let next = stack.redo() else { return }
-        let prevGeo = recipesByAssetId[id]?.geometry
-        let prevGeoEnabled = recipesByAssetId[id]?.enabledSections.geometry
+        let old = recipesByAssetId[id]
         historyByAssetId[id] = stack
         recipesByAssetId[id] = next
-        if prevGeo != next.geometry || prevGeoEnabled != next.enabledSections.geometry { resolvedMasksByAssetId[id] = nil }
+        if spatialStateChanged(from: old, to: next) { resolvedMasksByAssetId[id] = nil }
         syncPresetUIFromActiveRecipe()
         persistHistoryStep(for: id)
         resolveMasksIfNeeded(for: id)
@@ -892,11 +964,10 @@ public final class StudioViewModel {
         flushPendingHistory()
         guard let id = activeAssetId, var stack = historyByAssetId[id],
               let recipe = stack.jump(to: index) else { return }
-        let prevGeo = recipesByAssetId[id]?.geometry
-        let prevGeoEnabled = recipesByAssetId[id]?.enabledSections.geometry
+        let old = recipesByAssetId[id]
         historyByAssetId[id] = stack
         recipesByAssetId[id] = recipe
-        if prevGeo != recipe.geometry || prevGeoEnabled != recipe.enabledSections.geometry { resolvedMasksByAssetId[id] = nil }
+        if spatialStateChanged(from: old, to: recipe) { resolvedMasksByAssetId[id] = nil }
         syncPresetUIFromActiveRecipe()
         persistHistoryStep(for: id)
         resolveMasksIfNeeded(for: id)

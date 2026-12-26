@@ -57,6 +57,10 @@ public struct StudioRootView: View {
                     Toggle(isOn: $vm.showHistoryPanel) {
                         Label("History", systemImage: "clock.arrow.circlepath")
                     }
+                    Toggle(isOn: $vm.isStraightenMode) {
+                        Label("Straighten", systemImage: "level")
+                    }
+                    .help("Straighten & Horizon Level Tool (L)")
                     Toggle(isOn: $vm.isCropMode) {
                         Label("Crop", systemImage: "crop")
                     }

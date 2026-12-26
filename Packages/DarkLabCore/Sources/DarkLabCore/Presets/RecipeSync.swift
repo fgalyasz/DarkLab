@@ -8,6 +8,7 @@ public enum RecipeGroup: String, CaseIterable, Sendable {
     case hsl
     case colorGrading
     case detail
+    case straighten
     case geometry
     case masks
     case vignette
@@ -117,8 +118,14 @@ public enum RecipeSync {
             dst.colorGrading = src.colorGrading; dst.enabledSections.colorGrading = src.enabledSections.colorGrading
         case .detail:
             dst.detail = src.detail; dst.enabledSections.detail = src.enabledSections.detail
+        case .straighten:
+            dst.geometry.straightenAngle = src.geometry.straightenAngle
+            dst.enabledSections.straighten = src.enabledSections.straighten
         case .geometry:
-            dst.geometry = src.geometry; dst.enabledSections.geometry = src.enabledSections.geometry
+            let keepAngle = dst.geometry.straightenAngle
+            dst.geometry = src.geometry
+            dst.geometry.straightenAngle = keepAngle
+            dst.enabledSections.geometry = src.enabledSections.geometry
         case .masks:
             dst.masks = src.masks; dst.enabledSections.masks = src.enabledSections.masks
         case .vignette:
