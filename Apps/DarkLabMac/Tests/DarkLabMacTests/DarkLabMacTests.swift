@@ -252,6 +252,10 @@ final class DarkLabMacTests: XCTestCase {
     func testDevelopInspectorFitsWithin310WidthWithoutClipping() async {
         let vm = StudioViewModel(photoRepo: MockPhotoLibrary())
         await vm.bootstrap()
+        vm.addMask(.brush, name: "Brush")
+        vm.appendBrushStroke(maskId: vm.activeRecipe.masks[0].id, stroke: MaskBrushStroke(points: [CurvePoint(x: 0.5, y: 0.5)]))
+        vm.showMaskOverlay = true
+        XCTAssertNotNil(vm.activeMaskOverlayCI)
         let hosting = NSHostingView(rootView: InspectorView(vm: vm))
         hosting.layoutSubtreeIfNeeded()
         XCTAssertLessThanOrEqual(hosting.fittingSize.width, 310.5)

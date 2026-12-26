@@ -192,4 +192,44 @@ final class DarkLabRenderTests: XCTestCase {
         let gradingMean = meanRGBA(RenderPipeline.render(input, recipe: gradingRecipe))
         XCTAssertNotEqual(gradingMean.2, baseMean.2)
     }
+
+    func testExpandedLocalMasksBrushLinearInvertAndRedOverlay() throws {
+        let input = sampleImage(width: 64, height: 64, r: 0.45, g: 0.45, b: 0.45)
+        let baseMean = meanRGBA(input)
+
+        var linear = LocalMask(kind: .linearGradient, name: "Grad", exposure: 1.0, temp: 800, clarity: 0.4)
+        linear.centerX = 0.5; linear.centerY = 0.0; linear.endX = 0.5; linear.endY = 1.0
+        var recipe = EditRecipe.identity
+        recipe.masks = [linear]
+        let linearMean = meanRGBA(RenderPipeline.render(input, recipe: recipe))
+        XCTAssertGreaterThan(linearMean.0, baseMean.0)
+
+        var brush = LocalMask(kind: .brush, name: "Brush", exposure: 1.2)
+        brush.brushStrokes = [MaskBrushStroke(points: [CurvePoint(x: 0.5, y: 0.5)], radius: 0.35)]
+        var brushRecipe = EditRecipe.identity
+        brushRecipe.masks = [brush]
+        let brushMean = meanRGBA(RenderPipeline.render(input, recipe: brushRecipe))
+        XCTAssertGreaterThan(brushMean.0, baseMean.0)
+
+        let overlay = MaskCompositeStage.redOverlay(for: brush, extent: input.extent)
+        XCTAssertNotNil(overlay)
+    }
+
+    func testFilmGrainLuminanceWeightsAndColorNR() throws {
+        let darkInput = sampleImage(width: 48, height: 48, r: 0.12, g: 0.12, b: 0.12)
+        var shadowHeavy = EditRecipe.identity
+        shadowHeavy.filmGrain = FilmGrainSettings(amount: 0.8, shadowWeight: 1.0, midtoneWeight: 0.1, highlightWeight: 0.0, seed: 9)
+        var shadowMuted = EditRecipe.identity
+        shadowMuted.filmGrain = FilmGrainSettings(amount: 0.8, shadowWeight: 0.0, midtoneWeight: 0.1, highlightWeight: 1.0, seed: 9)
+
+        let d1 = try PrintExporter.renderData(darkInput, recipe: shadowHeavy, format: .png)
+        let d2 = try PrintExporter.renderData(darkInput, recipe: shadowMuted, format: .png)
+        XCTAssertNotEqual(d1, d2)
+
+        let colorPatch = sampleImage(width: 48, height: 48, r: 0.8, g: 0.3, b: 0.2)
+        var nrRecipe = EditRecipe.identity
+        nrRecipe.detail.colorNR = 0.8
+        let nrOut = RenderPipeline.render(colorPatch, recipe: nrRecipe)
+        XCTAssertEqual(nrOut.extent.size, colorPatch.extent.size)
+    }
 }

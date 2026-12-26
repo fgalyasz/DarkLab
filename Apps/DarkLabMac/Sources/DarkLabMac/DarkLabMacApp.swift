@@ -91,6 +91,9 @@ struct DarkLabMacApp: App {
                 Button("Before / After Split") { vm.showBeforeAfter.toggle() }
                     .keyboardShortcut("\\", modifiers: [])
                     .disabled(vm.workspaceMode != .develop)
+                Button("Mask Red Overlay") { vm.showMaskOverlay.toggle() }
+                    .keyboardShortcut("o", modifiers: [])
+                    .disabled(vm.workspaceMode != .develop)
                 Divider()
                 Button("Zoom In") { vm.zoomIn() }
                     .keyboardShortcut("=", modifiers: .command)
