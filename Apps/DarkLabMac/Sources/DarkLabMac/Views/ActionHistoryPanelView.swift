@@ -12,9 +12,13 @@ public struct ActionHistoryPanelView: View {
     public var body: some View {
         let stack = vm.activeHistoryStack
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Label("History", systemImage: "clock.arrow.circlepath")
                     .font(.caption.bold())
+                if vm.lastAutoSavedAt != nil {
+                    Circle().fill(Color.green).frame(width: 6, height: 6)
+                        .help("Auto-saved per step")
+                }
                 Spacer()
                 Button { vm.undo() } label: {
                     Image(systemName: "arrow.uturn.backward")

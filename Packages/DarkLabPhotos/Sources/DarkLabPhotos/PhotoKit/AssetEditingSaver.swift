@@ -18,6 +18,14 @@ public final class AssetEditingSaver: PhotoAssetCommitting {
     public init() {}
 
     public func commit(session: LoadedEditingSession, renderedJPEGData: Data, recipe: EditRecipe) async throws {
+        try await commitDocument(
+            session: session,
+            renderedJPEGData: renderedJPEGData,
+            document: AssetEditDocument.fromLegacyRecipe(recipe)
+        )
+    }
+
+    public func commitDocument(session: LoadedEditingSession, renderedJPEGData: Data, document: AssetEditDocument) async throws {
         guard let input = session.editingInput as? PHContentEditingInput else {
             throw AssetEditingSaveError.missingEditingInput
         }
@@ -26,7 +34,7 @@ public final class AssetEditingSaver: PhotoAssetCommitting {
             throw AssetEditingSaveError.assetNotFound
         }
         let output = PHContentEditingOutput(contentEditingInput: input)
-        output.adjustmentData = try AdjustmentDataCodec.encode(recipe)
+        output.adjustmentData = try AdjustmentDataCodec.encodeDocument(document)
         try renderedJPEGData.write(to: output.renderedContentURL, options: .atomic)
         try await PHPhotoLibrary.shared().performChanges {
             let req = PHAssetChangeRequest(for: asset)

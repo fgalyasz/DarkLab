@@ -90,4 +90,38 @@ final class DarkLabPhotosTests: XCTestCase {
         XCTAssertEqual(all.count, 500)
         XCTAssertLessThan(elapsedMs, 100.0)
     }
+
+    func testEditHistoryStorePersistsAcrossDatabaseReopenAndUniqueCopyURL() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("darklab-history-db-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let dbURL = dir.appendingPathComponent("edit-history.sqlite")
+
+        var r = EditRecipe.identity
+        r.tone.exposure = 0.75
+        var stack = EditHistoryStack(initial: .identity, label: "Original")
+        stack.push(r, label: "Exposure")
+        let doc = AssetEditDocument(recipe: r, history: stack, snapshots: [EditSnapshot(name: "Bright", recipe: r)])
+
+        do {
+            let store1 = try EditHistoryStore(databaseURL: dbURL)
+            try store1.upsert(assetId: "asset-1", document: doc)
+        }
+        let store2 = try EditHistoryStore(databaseURL: dbURL)
+        let fetched = try store2.fetch(assetId: "asset-1")
+        XCTAssertEqual(fetched?.recipe, r)
+        XCTAssertEqual(fetched?.history.entries.map(\.label), ["Original", "Exposure"])
+        XCTAssertEqual(fetched?.snapshots.first?.name, "Bright")
+
+        let imgURL = dir.appendingPathComponent("DSC_001.jpg")
+        try Data("orig".utf8).write(to: imgURL)
+        try SidecarRecipeStore.saveDocument(doc, for: imgURL)
+        let sidecarLoaded = try SidecarRecipeStore.loadDocument(for: imgURL)
+        XCTAssertEqual(sidecarLoaded?.history.entries.count, 2)
+
+        let copy1 = SidecarRecipeStore.uniqueEditedCopyURL(for: imgURL, fileExtension: "jpg")
+        XCTAssertEqual(copy1.lastPathComponent, "DSC_001-edited.jpg")
+        try Data("copy1".utf8).write(to: copy1)
+        let copy2 = SidecarRecipeStore.uniqueEditedCopyURL(for: imgURL, fileExtension: "jpg")
+        XCTAssertEqual(copy2.lastPathComponent, "DSC_001-edited-2.jpg")
+    }
 }

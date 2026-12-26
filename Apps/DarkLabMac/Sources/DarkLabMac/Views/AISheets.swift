@@ -177,10 +177,7 @@ public struct ToneMatchSheet: View {
                 let base = vm.recipesByAssetId[asset.id] ?? .identity
                 let outcome = ToneMatchSolver.solve(reference: refStats, target: tgt, baseRecipe: base, anchor: anchor, strength: strength)
                 if outcome.warning == .mixedLighting { mixedCount += 1 }
-                vm.recipesByAssetId[asset.id] = outcome.recipe
-                var stack = vm.historyByAssetId[asset.id] ?? EditHistoryStack(initial: .identity, label: "Original")
-                stack.push(outcome.recipe, label: "Tone Match (\(anchor.rawValue))")
-                vm.historyByAssetId[asset.id] = stack
+                vm.recordBatchEdit(for: asset.id, recipe: outcome.recipe, label: "Tone Match (\(anchor.rawValue))")
                 matchedCount += 1
             }
         }
@@ -244,10 +241,7 @@ public struct StyleMatchSheet: View {
                 intensity: intensity,
                 protectSkinTones: protectSkin
             )
-            vm.recipesByAssetId[asset.id] = updated
-            var stack = vm.historyByAssetId[asset.id] ?? EditHistoryStack()
-            stack.push(updated, label: "Style: \(selectedStyle.name)")
-            vm.historyByAssetId[asset.id] = stack
+            vm.recordBatchEdit(for: asset.id, recipe: updated, label: "Style: \(selectedStyle.name)")
         }
         vm.reRenderActive()
         vm.statusBanner = "Applied '\(selectedStyle.name)' to \(targets.count) photo(s)"
@@ -299,10 +293,7 @@ public struct BatchCropSheet: View {
                 let imgAspect = Double(cg.width) / Double(max(cg.height, 1))
                 var recipe = vm.recipesByAssetId[asset.id] ?? .identity
                 recipe.geometry = SmartCropSolver.solve(anchors: anchors, imageAspect: imgAspect, targetAspect: ratio, rule: rule, levelHorizon: levelHorizon)
-                vm.recipesByAssetId[asset.id] = recipe
-                var stack = vm.historyByAssetId[asset.id] ?? EditHistoryStack()
-                stack.push(recipe, label: "Smart Crop \(preset.rawValue)")
-                vm.historyByAssetId[asset.id] = stack
+                vm.recordBatchEdit(for: asset.id, recipe: recipe, label: "Smart Crop \(preset.rawValue)")
             }
         }
         vm.reRenderActive()

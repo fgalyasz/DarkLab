@@ -338,4 +338,40 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertGreaterThan(off.dx, 0)
         XCTAssertGreaterThan(off.dy, 0)
     }
+
+    func testAssetEditDocumentRoundTripLegacyFallbackAndByteTrimming() throws {
+        var r1 = EditRecipe.identity
+        r1.tone.exposure = 0.5
+        var r2 = r1
+        r2.wb.temp = 6400
+        var stack = EditHistoryStack(initial: .identity, label: "Original")
+        stack.push(r1, label: "Exposure")
+        stack.push(r2, label: "WB Temp")
+        let snap = EditSnapshot(name: "Warm Look", recipe: r2)
+        let doc = AssetEditDocument(recipe: r2, history: stack, snapshots: [snap])
+
+        let encoded = try RecipeCodec.encodeDocument(doc)
+        let decoded = try RecipeCodec.decodeDocument(encoded)
+        XCTAssertEqual(decoded.recipe, r2)
+        XCTAssertEqual(decoded.history.entries.map(\.label), ["Original", "Exposure", "WB Temp"])
+        XCTAssertEqual(decoded.snapshots.count, 1)
+        XCTAssertEqual(try RecipeCodec.decode(encoded), r2)
+
+        let legacyData = try RecipeCodec.encode(r2)
+        let wrapped = try RecipeCodec.decodeDocument(legacyData)
+        XCTAssertEqual(wrapped.recipe, r2)
+        XCTAssertEqual(wrapped.history.entries.map(\.label), ["Original", "Saved Edits"])
+
+        var bigStack = EditHistoryStack(initial: .identity, label: "Original")
+        for i in 1...40 {
+            var r = EditRecipe.identity
+            r.tone.exposure = Double(i) * 0.05
+            bigStack.push(r, label: "Step \(i)")
+        }
+        let bigDoc = AssetEditDocument(recipe: bigStack.current, history: bigStack)
+        let trimmed = bigDoc.trimmedForAdjustmentData(maxBytes: 4000)
+        XCTAssertLessThan(trimmed.history.entries.count, bigStack.entries.count)
+        XCTAssertEqual(trimmed.history.entries.first?.label, "Original")
+        XCTAssertEqual(trimmed.history.current, bigStack.current)
+    }
 }

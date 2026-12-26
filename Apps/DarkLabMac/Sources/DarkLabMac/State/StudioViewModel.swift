@@ -19,6 +19,17 @@ public enum StudioWorkspaceMode: String, Equatable, Sendable {
     case tether
 }
 
+public enum SaveExecutionMode: String, Equatable, Sendable {
+    case updateNonDestructive
+    case saveAsNewCopy
+}
+
+public enum SavePreference: String, Equatable, Sendable {
+    case ask
+    case updateNonDestructive
+    case saveAsNewCopy
+}
+
 @MainActor
 @Observable
 public final class StudioViewModel {
@@ -82,6 +93,14 @@ public final class StudioViewModel {
     public var showSelectivePasteSheet = false
     public var showBatchSaveSheet = false
     public var showModelPacksSheet = false
+    public var showSaveOptionsSheet = false
+    public var lastAutoSavedAt: Date?
+
+    public var savePreference: SavePreference {
+        didSet {
+            UserDefaults.standard.set(savePreference.rawValue, forKey: Self.savePreferenceKey)
+        }
+    }
 
     public var userPresets: [UserPreset] = []
     public var activePresetId: UUID?
@@ -91,6 +110,8 @@ public final class StudioViewModel {
     public var batchSaveSummary: BatchSaveSummary?
 
     private let presetStore: UserPresetStore
+    private let editHistoryStore: EditHistoryStore?
+    private static let savePreferenceKey = "darklab.v2.savePreference"
 
     private var activeSession: LoadedEditingSession?
     private let photoRepo: PhotoLibraryProviding
@@ -103,10 +124,14 @@ public final class StudioViewModel {
 
     public init(
         photoRepo: PhotoLibraryProviding = PhotoLibraryRepository.shared,
-        presetStore: UserPresetStore = UserPresetStore()
+        presetStore: UserPresetStore = UserPresetStore(),
+        editHistoryStore: EditHistoryStore? = try? EditHistoryStore()
     ) {
         self.photoRepo = photoRepo
         self.presetStore = presetStore
+        self.editHistoryStore = editHistoryStore
+        let rawPref = UserDefaults.standard.string(forKey: Self.savePreferenceKey) ?? ""
+        self.savePreference = SavePreference(rawValue: rawPref) ?? .ask
         self.localFolders = BookmarkStore.restoreFolders()
     }
 
@@ -229,6 +254,7 @@ public final class StudioViewModel {
     }
 
     public func openAsset(_ asset: PhotoAssetItem, enterDevelop: Bool = true) async {
+        flushPendingHistory()
         activeAssetId = asset.id
         if enterDevelop {
             workspaceMode = .develop
@@ -240,19 +266,20 @@ public final class StudioViewModel {
             reRenderActive()
             return
         }
+        let storeDoc = try? editHistoryStore?.fetch(assetId: asset.id)
         if let url = asset.localURL {
             activeSession = nil
-            let (orig, prev, disp, loadedRecipe) = await Task.detached(priority: .userInitiated) {
+            let (orig, prev, disp, sidecarDoc) = await Task.detached(priority: .userInitiated) {
                 let ci = CIImage(contentsOf: url, options: [.applyOrientationProperty: true])
                 let raster = Self.rasterizePreviewCG(from: ci)
                 let disparity = PortraitDepthExtractor.extractDisparity(from: url)
-                let sidecar = try? SidecarRecipeStore.load(for: url)
+                let sidecar = try? SidecarRecipeStore.loadDocument(for: url)
                 return (ci, raster, disparity, sidecar)
             }.value
             activeOriginalCI = orig
             activePreviewCI = prev.map { CIImage(cgImage: $0) } ?? orig
             activeDepthDisparityCI = disp
-            setInitialRecipe(loadedRecipe ?? recipesByAssetId[asset.id] ?? .identity, for: asset.id)
+            applyReconciledDocument(sourceDoc: sidecarDoc, storeDoc: storeDoc, for: asset.id)
         } else {
             if let session = try? await AssetEditingLoader.loadEditingSession(for: asset.id) {
                 activeSession = session
@@ -266,13 +293,14 @@ public final class StudioViewModel {
                 activeOriginalCI = orig
                 activePreviewCI = prev.map { CIImage(cgImage: $0) } ?? orig
                 activeDepthDisparityCI = disp
-                setInitialRecipe(recipesByAssetId[asset.id] ?? session.recipe, for: asset.id)
+                let sessionDoc: AssetEditDocument? = session.hasExternalEdits ? nil : session.document
+                applyReconciledDocument(sourceDoc: sessionDoc, storeDoc: storeDoc, for: asset.id)
             } else {
                 activeSession = nil
                 activeOriginalCI = nil
                 activePreviewCI = nil
                 activeDepthDisparityCI = nil
-                setInitialRecipe(recipesByAssetId[asset.id] ?? .identity, for: asset.id)
+                applyReconciledDocument(sourceDoc: nil, storeDoc: storeDoc, for: asset.id)
             }
             if activeOriginalCI == nil,
                let cg = await photoRepo.loadThumbnail(for: asset.id, targetSize: CGSize(width: 1600, height: 1600)) {
@@ -284,6 +312,38 @@ public final class StudioViewModel {
         loadedAssetId = asset.id
         resolveMasksIfNeeded(for: asset.id)
         reRenderActive()
+    }
+
+    private func applyReconciledDocument(sourceDoc: AssetEditDocument?, storeDoc: AssetEditDocument?, for id: String) {
+        if let resolved = Self.reconcileDocument(sourceDoc: sourceDoc, storeDoc: storeDoc) {
+            if recipesByAssetId[id] == nil {
+                recipesByAssetId[id] = resolved.recipe
+            }
+            if historyByAssetId[id] == nil {
+                historyByAssetId[id] = resolved.history
+            }
+            if snapshotsByAssetId[id] == nil && !resolved.snapshots.isEmpty {
+                snapshotsByAssetId[id] = resolved.snapshots
+            }
+            return
+        }
+        setInitialRecipe(recipesByAssetId[id] ?? .identity, for: id)
+    }
+
+    private static func reconcileDocument(sourceDoc: AssetEditDocument?, storeDoc: AssetEditDocument?) -> AssetEditDocument? {
+        switch (sourceDoc, storeDoc) {
+        case (.none, .none):
+            return nil
+        case (.some(let s), .none):
+            return s
+        case (.none, .some(let d)):
+            return d
+        case (.some(let s), .some(let d)):
+            if s.history.entries.count <= 2 && d.history.entries.count > s.history.entries.count && d.recipe == s.recipe {
+                return d
+            }
+            return d.updatedAt >= s.updatedAt ? d : s
+        }
     }
 
     private nonisolated static func rasterizePreviewCG(from image: CIImage?) -> CGImage? {
@@ -312,6 +372,31 @@ public final class StudioViewModel {
         }
     }
 
+    public func currentDocument(for assetId: String) -> AssetEditDocument {
+        let recipe = recipesByAssetId[assetId] ?? .identity
+        let stack = historyByAssetId[assetId] ?? EditHistoryStack(initial: .identity, label: "Original")
+        let snaps = snapshotsByAssetId[assetId] ?? []
+        return AssetEditDocument(recipe: recipe, history: stack, snapshots: snaps, updatedAt: Date())
+    }
+
+    public func persistHistoryStep(for assetId: String) {
+        guard let store = editHistoryStore else { return }
+        let doc = currentDocument(for: assetId)
+        try? store.upsert(assetId: assetId, document: doc)
+        if let url = assets.first(where: { $0.id == assetId })?.localURL {
+            try? SidecarRecipeStore.saveDocument(doc, for: url)
+        }
+        lastAutoSavedAt = doc.updatedAt
+    }
+
+    public func recordBatchEdit(for assetId: String, recipe: EditRecipe, label: String) {
+        recipesByAssetId[assetId] = recipe
+        var stack = historyByAssetId[assetId] ?? EditHistoryStack(initial: .identity, label: "Original")
+        stack.push(recipe, label: label)
+        historyByAssetId[assetId] = stack
+        persistHistoryStep(for: assetId)
+    }
+
     public func flushPendingHistory() {
         historyDebounceTask?.cancel()
         historyDebounceTask = nil
@@ -324,6 +409,7 @@ public final class StudioViewModel {
         var stack = historyByAssetId[assetId] ?? EditHistoryStack(initial: .identity, label: "Original")
         stack.push(recipe, label: label)
         historyByAssetId[assetId] = stack
+        persistHistoryStep(for: assetId)
     }
 
     public func updateRecipe(_ recipe: EditRecipe, label: String = "Adjustment", recordHistoryNow: Bool = false) {
@@ -341,6 +427,7 @@ public final class StudioViewModel {
             var stack = historyByAssetId[id] ?? EditHistoryStack(initial: .identity, label: "Original")
             stack.push(recipe, label: label)
             historyByAssetId[id] = stack
+            persistHistoryStep(for: id)
         } else {
             if pendingHistoryLabel != label || pendingHistoryAssetId != id {
                 flushPendingHistory()
@@ -357,7 +444,7 @@ public final class StudioViewModel {
         }
         if autoSyncEnabled {
             for targetId in selectedAssetIds where targetId != id {
-                recipesByAssetId[targetId] = recipe
+                recordBatchEdit(for: targetId, recipe: recipe, label: label)
             }
         }
         reRenderActive()
@@ -553,6 +640,7 @@ public final class StudioViewModel {
         guard let id = activeAssetId, var stack = historyByAssetId[id], let prev = stack.undo() else { return }
         historyByAssetId[id] = stack
         recipesByAssetId[id] = prev
+        persistHistoryStep(for: id)
         resolveMasksIfNeeded(for: id)
         reRenderActive()
     }
@@ -562,6 +650,7 @@ public final class StudioViewModel {
         guard let id = activeAssetId, var stack = historyByAssetId[id], let next = stack.redo() else { return }
         historyByAssetId[id] = stack
         recipesByAssetId[id] = next
+        persistHistoryStep(for: id)
         resolveMasksIfNeeded(for: id)
         reRenderActive()
     }
@@ -581,10 +670,7 @@ public final class StudioViewModel {
     public func pasteToSelection() {
         guard let clip = clipboardRecipe else { return }
         for asset in selectedAssets {
-            recipesByAssetId[asset.id] = clip
-            var stack = historyByAssetId[asset.id] ?? EditHistoryStack(initial: .identity, label: "Original")
-            stack.push(clip, label: "Paste Adjustments")
-            historyByAssetId[asset.id] = stack
+            recordBatchEdit(for: asset.id, recipe: clip, label: "Paste Adjustments")
         }
         reRenderActive()
         statusBanner = "Pasted adjustments to \(selectedAssets.count) photo(s)"
@@ -595,10 +681,7 @@ public final class StudioViewModel {
         for asset in selectedAssets {
             let current = recipesByAssetId[asset.id] ?? .identity
             let updated = RecipeSync.apply(groups: groups, from: clip, to: current)
-            recipesByAssetId[asset.id] = updated
-            var stack = historyByAssetId[asset.id] ?? EditHistoryStack()
-            stack.push(updated, label: "Selective Paste")
-            historyByAssetId[asset.id] = stack
+            recordBatchEdit(for: asset.id, recipe: updated, label: "Selective Paste")
         }
         reRenderActive()
         statusBanner = "Pasted \(groups.count) group(s) to \(selectedAssets.count) photo(s)"
@@ -649,18 +732,21 @@ public final class StudioViewModel {
               let recipe = stack.jump(to: index) else { return }
         historyByAssetId[id] = stack
         recipesByAssetId[id] = recipe
+        persistHistoryStep(for: id)
         resolveMasksIfNeeded(for: id)
         reRenderActive()
     }
 
     public func createSnapshot(name: String) {
         guard let id = activeAssetId else { return }
+        flushPendingHistory()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let snapName = trimmed.isEmpty ? "Snapshot \((snapshotsByAssetId[id]?.count ?? 0) + 1)" : trimmed
         let snap = EditSnapshot(name: snapName, recipe: activeRecipe)
         var list = snapshotsByAssetId[id] ?? []
         list.append(snap)
         snapshotsByAssetId[id] = list
+        persistHistoryStep(for: id)
         statusBanner = "Created snapshot '\(snapName)'"
     }
 
@@ -671,6 +757,88 @@ public final class StudioViewModel {
     public func deleteSnapshot(id snapId: UUID) {
         guard let id = activeAssetId else { return }
         snapshotsByAssetId[id]?.removeAll { $0.id == snapId }
+        persistHistoryStep(for: id)
+    }
+
+    public func requestSaveActive() {
+        switch savePreference {
+        case .ask:
+            showSaveOptionsSheet = true
+        case .updateNonDestructive:
+            Task { await saveActive(mode: .updateNonDestructive) }
+        case .saveAsNewCopy:
+            Task { await saveActive(mode: .saveAsNewCopy) }
+        }
+    }
+
+    public func saveActive(mode: SaveExecutionMode = .updateNonDestructive) async {
+        guard let asset = activeAsset else { return }
+        flushPendingHistory()
+        let recipe = activeRecipe
+        let doc = currentDocument(for: asset.id)
+        try? editHistoryStore?.upsert(assetId: asset.id, document: doc)
+        lastAutoSavedAt = doc.updatedAt
+        if let url = asset.localURL {
+            do {
+                try SidecarRecipeStore.saveDocument(doc, for: url)
+                if mode == .saveAsNewCopy {
+                    let outURL = SidecarRecipeStore.uniqueEditedCopyURL(for: url, fileExtension: "jpg")
+                    let src = activeOriginalCI ?? activePreviewCI
+                    if let src {
+                        let masks = resolvedMasksByAssetId[asset.id] ?? [:]
+                        let rendered = RenderPipeline.render(src, recipe: recipe, resolvedMasks: masks, depthDisparity: activeDepthDisparityCI)
+                        let finalImg = recipe.printIntent.upscaleFactor != .x1
+                            ? TiledSuperResEngine.upscale(rendered, scale: recipe.printIntent.upscaleFactor, deSmartphone: recipe.printIntent.deSmartphone)
+                            : rendered
+                        try PrintExporter.export(finalImg, recipe: .identity, format: .jpeg, to: outURL)
+                    }
+                    statusBanner = "Saved new copy \(outURL.lastPathComponent) (original preserved)"
+                } else if recipe.printIntent.upscaleFactor != .x1, let orig = activeOriginalCI {
+                    let masks = resolvedMasksByAssetId[asset.id] ?? [:]
+                    let rendered = RenderPipeline.render(orig, recipe: recipe, resolvedMasks: masks, depthDisparity: activeDepthDisparityCI)
+                    let upscaled = TiledSuperResEngine.upscale(rendered, scale: recipe.printIntent.upscaleFactor, deSmartphone: recipe.printIntent.deSmartphone)
+                    let outURL = url.deletingPathExtension().appendingPathExtension("upscaled-\(recipe.printIntent.upscaleFactor.rawValue)x.jpg")
+                    try PrintExporter.export(upscaled, recipe: .identity, format: .jpeg, to: outURL)
+                    statusBanner = "Saved history & \(recipe.printIntent.upscaleFactor.rawValue)x image for \(asset.filename)"
+                } else {
+                    statusBanner = "Saved non-destructive edits & history for \(asset.filename)"
+                }
+            } catch {
+                statusBanner = "Sidecar save failed: \(error.localizedDescription)"
+            }
+            return
+        }
+        guard let orig = activeOriginalCI else {
+            statusBanner = "No active image data to save."
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let masks = resolvedMasksByAssetId[asset.id] ?? [:]
+            let jpeg: Data
+            if recipe.printIntent.upscaleFactor != .x1 {
+                let rendered = RenderPipeline.render(orig, recipe: recipe, resolvedMasks: masks, depthDisparity: activeDepthDisparityCI)
+                let upscaled = TiledSuperResEngine.upscale(rendered, scale: recipe.printIntent.upscaleFactor, deSmartphone: recipe.printIntent.deSmartphone)
+                jpeg = try PrintExporter.renderData(upscaled, recipe: .identity, format: .jpeg, quality: 0.94)
+            } else {
+                jpeg = try PrintExporter.renderData(orig, recipe: recipe, format: .jpeg, quality: 0.94, resolvedMasks: masks)
+            }
+            if mode == .saveAsNewCopy {
+                let newId = try await PhotoLibraryAssetSaver.saveImageData(jpeg, fileExtension: "jpg", albumName: "")
+                try? editHistoryStore?.upsert(assetId: newId, document: doc)
+                statusBanner = "Saved new photo copy to Apple Photos (original untouched)"
+            } else {
+                guard let session = activeSession else {
+                    statusBanner = "No active Apple Photos editing session."
+                    return
+                }
+                try await AssetEditingSaver.shared.commitDocument(session: session, renderedJPEGData: jpeg, document: doc)
+                statusBanner = "Updated \(asset.filename) in Apple Photos (original preserved)"
+            }
+        } catch {
+            statusBanner = "Apple Photos save failed: \(error.localizedDescription)"
+        }
     }
 
     public func saveAllModified() async {
@@ -689,14 +857,17 @@ public final class StudioViewModel {
     }
 
     private func executeBatchSave(targets: [PhotoAssetItem]) async -> BatchSaveSummary {
+        flushPendingHistory()
         var succeeded: [String] = []
         var failed: [String: String] = [:]
         var photoItems: [BatchSaveItem] = []
         for (idx, asset) in targets.enumerated() {
             let recipe = recipesByAssetId[asset.id] ?? .identity
+            let doc = currentDocument(for: asset.id)
+            try? editHistoryStore?.upsert(assetId: asset.id, document: doc)
             if let url = asset.localURL {
                 do {
-                    try SidecarRecipeStore.save(recipe, for: url)
+                    try SidecarRecipeStore.saveDocument(doc, for: url)
                     succeeded.append(asset.id)
                 } catch {
                     failed[asset.id] = error.localizedDescription
@@ -705,7 +876,7 @@ public final class StudioViewModel {
                       let fullURL = session.fullSizeImageURL,
                       let orig = CIImage(contentsOf: fullURL, options: [.applyOrientationProperty: true]),
                       let jpeg = try? PrintExporter.renderData(orig, recipe: recipe, format: .jpeg, quality: 0.94) {
-                photoItems.append(BatchSaveItem(session: session, renderedData: jpeg, recipe: recipe))
+                photoItems.append(BatchSaveItem(session: session, renderedData: jpeg, recipe: recipe, document: doc))
             } else {
                 failed[asset.id] = "Unable to load Apple Photos editing session"
             }
@@ -719,50 +890,6 @@ public final class StudioViewModel {
         return BatchSaveSummary(succeededIds: succeeded, failedIds: failed)
     }
 
-    public func saveActive() async {
-        guard let asset = activeAsset else { return }
-        let recipe = activeRecipe
-        if let url = asset.localURL {
-            do {
-                try SidecarRecipeStore.save(recipe, for: url)
-                if recipe.printIntent.upscaleFactor != .x1, let orig = activeOriginalCI {
-                    let masks = resolvedMasksByAssetId[asset.id] ?? [:]
-                    let rendered = RenderPipeline.render(orig, recipe: recipe, resolvedMasks: masks)
-                    let upscaled = TiledSuperResEngine.upscale(rendered, scale: recipe.printIntent.upscaleFactor, deSmartphone: recipe.printIntent.deSmartphone)
-                    let outURL = url.deletingPathExtension().appendingPathExtension("upscaled-\(recipe.printIntent.upscaleFactor.rawValue)x.jpg")
-                    try PrintExporter.export(upscaled, recipe: .identity, format: .jpeg, to: outURL)
-                    statusBanner = "Saved sidecar & \(recipe.printIntent.upscaleFactor.rawValue)x image for \(asset.filename)"
-                } else {
-                    statusBanner = "Saved sidecar for \(asset.filename)"
-                }
-            } catch {
-                statusBanner = "Sidecar save failed: \(error.localizedDescription)"
-            }
-            return
-        }
-        guard let session = activeSession, let orig = activeOriginalCI else {
-            statusBanner = "No active Apple Photos editing session."
-            return
-        }
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            let masks = resolvedMasksByAssetId[asset.id] ?? [:]
-            let jpeg: Data
-            if recipe.printIntent.upscaleFactor != .x1 {
-                let rendered = RenderPipeline.render(orig, recipe: recipe, resolvedMasks: masks)
-                let upscaled = TiledSuperResEngine.upscale(rendered, scale: recipe.printIntent.upscaleFactor, deSmartphone: recipe.printIntent.deSmartphone)
-                jpeg = try PrintExporter.renderData(upscaled, recipe: .identity, format: .jpeg, quality: 0.94)
-            } else {
-                jpeg = try PrintExporter.renderData(orig, recipe: recipe, format: .jpeg, quality: 0.94, resolvedMasks: masks)
-            }
-            try await AssetEditingSaver.shared.commit(session: session, renderedJPEGData: jpeg, recipe: recipe)
-            statusBanner = "Saved \(asset.filename) back to Apple Photos"
-        } catch {
-            statusBanner = "Apple Photos save failed: \(error.localizedDescription)"
-        }
-    }
-
     public func runAIAutoDevelopOnSelection(naturalCamera: Bool = true) async {
         isBusy = true
         defer { isBusy = false }
@@ -772,10 +899,7 @@ public final class StudioViewModel {
             if let cg = await loadCGImage(for: asset) {
                 let stats = SceneStatsExtractor.extract(from: cg)
                 let solved = AIAutoDevelopSolver.solve(stats: stats, naturalCamera: naturalCamera, strength: 1.0)
-                recipesByAssetId[asset.id] = solved
-                var stack = historyByAssetId[asset.id] ?? EditHistoryStack()
-                stack.push(solved, label: "AI Auto-Develop")
-                historyByAssetId[asset.id] = stack
+                recordBatchEdit(for: asset.id, recipe: solved, label: "AI Auto-Develop")
                 for mask in solved.masks {
                     resolveSingleMask(mask, for: asset.id, from: CIImage(cgImage: cg))
                 }

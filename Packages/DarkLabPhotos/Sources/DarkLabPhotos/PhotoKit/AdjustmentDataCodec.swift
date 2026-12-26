@@ -32,4 +32,20 @@ public enum AdjustmentDataCodec {
         guard !adjustmentData.data.isEmpty else { throw AdjustmentDataError.emptyData }
         return try RecipeCodec.decode(adjustmentData.data)
     }
+
+    public static func encodeDocument(_ document: AssetEditDocument) throws -> PHAdjustmentData {
+        let trimmed = document.trimmedForAdjustmentData()
+        let jsonData = try RecipeCodec.encodeDocument(trimmed)
+        return PHAdjustmentData(
+            formatIdentifier: DarkLabBuildInfo.recipeFormatIdentifier,
+            formatVersion: DarkLabBuildInfo.recipeFormatVersion,
+            data: jsonData
+        )
+    }
+
+    public static func decodeDocument(_ adjustmentData: PHAdjustmentData) throws -> AssetEditDocument {
+        guard canHandle(adjustmentData) else { throw AdjustmentDataError.unsupportedFormat }
+        guard !adjustmentData.data.isEmpty else { throw AdjustmentDataError.emptyData }
+        return try RecipeCodec.decodeDocument(adjustmentData.data)
+    }
 }

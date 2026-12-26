@@ -5,11 +5,18 @@ public struct BatchSaveItem: @unchecked Sendable {
     public let session: LoadedEditingSession
     public let renderedData: Data
     public let recipe: EditRecipe
+    public let document: AssetEditDocument?
 
-    public init(session: LoadedEditingSession, renderedData: Data, recipe: EditRecipe) {
+    public init(
+        session: LoadedEditingSession,
+        renderedData: Data,
+        recipe: EditRecipe,
+        document: AssetEditDocument? = nil
+    ) {
         self.session = session
         self.renderedData = renderedData
         self.recipe = recipe
+        self.document = document
     }
 }
 
@@ -46,7 +53,11 @@ public enum BatchSaveCoordinator {
         for (idx, item) in items.enumerated() {
             if Task.isCancelled { break }
             do {
-                try await committer.commit(session: item.session, renderedJPEGData: item.renderedData, recipe: item.recipe)
+                if let doc = item.document, let saver = committer as? AssetEditingSaver {
+                    try await saver.commitDocument(session: item.session, renderedJPEGData: item.renderedData, document: doc)
+                } else {
+                    try await committer.commit(session: item.session, renderedJPEGData: item.renderedData, recipe: item.recipe)
+                }
                 succeeded.append(item.session.assetId)
             } catch {
                 failed[item.session.assetId] = error.localizedDescription
