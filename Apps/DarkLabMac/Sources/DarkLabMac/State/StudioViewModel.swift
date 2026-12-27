@@ -99,6 +99,14 @@ public final class StudioViewModel {
     public var isPickingPortraitFocus = false
     public var isHoldingBefore = false
     public var showHistoryPanel = true
+    public var hoveredRGB: SampledRGB?
+    public var floatingHistogramOrigin: FloatingWindowOrigin?
+    public var histogramPositionResetToken: Int = 0
+    public var showHistogramWindow: Bool {
+        didSet {
+            UserDefaults.standard.set(showHistogramWindow, forKey: Self.showHistogramWindowKey)
+        }
+    }
     public var selectedMaskId: UUID?
     public var showMaskOverlay = false {
         didSet { reRenderActive() }
@@ -159,6 +167,9 @@ public final class StudioViewModel {
     private static let savePreferenceKey = "darklab.v2.savePreference"
     private static let developFilmstripHeightKey = "darklab.v2.developFilmstripHeight"
     private static let libraryColumnsKey = "darklab.v2.libraryColumnsPerRow"
+    private static let showHistogramWindowKey = "darklab.v2.showHistogramWindow"
+    private static let histogramOriginXKey = "darklab.v2.floatingHistogramOriginX"
+    private static let histogramOriginYKey = "darklab.v2.floatingHistogramOriginY"
 
     private var activeSession: LoadedEditingSession?
     private let photoRepo: PhotoLibraryProviding
@@ -190,6 +201,12 @@ public final class StudioViewModel {
         let savedCols = UserDefaults.standard.object(forKey: Self.libraryColumnsKey) as? Int
         let width = screenLogicalWidth ?? Double(NSScreen.main?.frame.width ?? 1728)
         self.libraryColumnsPerRow = LibraryGridLayoutMath.clampColumns(savedCols ?? LibraryGridLayoutMath.defaultColumnsPerRow(screenLogicalWidth: width))
+        let savedHist = UserDefaults.standard.object(forKey: Self.showHistogramWindowKey) as? Bool
+        self.showHistogramWindow = savedHist ?? true
+        if let hx = UserDefaults.standard.object(forKey: Self.histogramOriginXKey) as? Double,
+           let hy = UserDefaults.standard.object(forKey: Self.histogramOriginYKey) as? Double {
+            self.floatingHistogramOrigin = FloatingWindowOrigin(x: hx, y: hy)
+        }
         self.localFolders = BookmarkStore.restoreFolders()
         self.libraryChangeObserver.onLibraryChanged = { [weak self] in
             Task { @MainActor in self?.scheduleApplePhotosRefresh() }
@@ -379,6 +396,7 @@ public final class StudioViewModel {
 
     public func openAsset(_ asset: PhotoAssetItem, enterDevelop: Bool = true) async {
         flushPendingHistory()
+        hoveredRGB = nil
         activeAssetId = asset.id
         if enterDevelop {
             workspaceMode = .develop
@@ -760,8 +778,26 @@ public final class StudioViewModel {
         uncroppedRenderedCI = nil
         activeMaskOverlayCI = nil
         histogram = .empty
+        hoveredRGB = nil
         usesFullResRender = false
         renderRevision &+= 1
+    }
+
+    public func toggleHistogramWindow() {
+        showHistogramWindow.toggle()
+    }
+
+    public func setFloatingHistogramOrigin(_ origin: FloatingWindowOrigin) {
+        floatingHistogramOrigin = origin
+        UserDefaults.standard.set(origin.x, forKey: Self.histogramOriginXKey)
+        UserDefaults.standard.set(origin.y, forKey: Self.histogramOriginYKey)
+    }
+
+    public func resetFloatingHistogramPosition() {
+        floatingHistogramOrigin = nil
+        UserDefaults.standard.removeObject(forKey: Self.histogramOriginXKey)
+        UserDefaults.standard.removeObject(forKey: Self.histogramOriginYKey)
+        histogramPositionResetToken &+= 1
     }
 
     private func renderSourceForCurrentZoom() -> CIImage? {

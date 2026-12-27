@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.8.0 - 2026-12-27
+
+- **Photomator-Style Floating Histogram HUD Window (`FR-460`–`FR-462`, `ADR-230`):**
+  - Replaced the pinned Develop canvas histogram overlay with an independent, borderless, non-activating floating `NSPanel` (`FloatingHistogramPanel` + `FloatingHistogramWindowController`) that floats above Develop, moves freely anywhere across screens without stealing focus, hides when leaving Develop or deactivating the app, and reveals a hover `×` close button plus double-click position reset.
+  - Added `FloatingHistogramWindowMath` (`SampledRGB`, `FloatingWindowOrigin`, default top-left canvas anchoring, and multi-monitor `visibleScreenFrames` clamping) in `DarkLabCore`.
+  - Lifted live hovered pixel RGB sampling (`hoveredRGB`), visibility (`showHistogramWindow`, default `true`), and saved screen position (`floatingHistogramOrigin`) into `StudioViewModel` with `UserDefaults` persistence.
+  - Wired a Develop toolbar `Histogram` toggle and `Develop` menu items (`Show/Hide Histogram Window` with `H` shortcut and `Reset Histogram Position`).
+
 ## 2.7.0 - 2026-12-27
 
 - **History Header & Highlight, Resizable Develop Filmstrip, Photos Grid Sizing & Live Apple Photos Sync (`FR-453`, `FR-456`–`FR-459`, `ADR-229`):**
