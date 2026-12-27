@@ -3,10 +3,12 @@ import DarkLabRender
 import SwiftUI
 
 public struct DevelopCanvasContainerView: View {
+    @Environment(\.displayScale) private var displayScale
     @Bindable var vm: StudioViewModel
     @State private var dragStartPan: CGSize?
     @State private var pinchBaseZoom: Double?
     @State private var eyedropperPreviewRGB: (Double, Double, Double)?
+    @State private var hoveredRGB: (Int, Int, Int)?
 
     public init(vm: StudioViewModel) {
         self.vm = vm
@@ -18,13 +20,15 @@ public struct DevelopCanvasContainerView: View {
 
     public var body: some View {
         GeometryReader { geo in
-            let imageSize = displayedCI?.extent.size ?? .zero
+            let backingScale = max(Double(displayScale), 1.0)
+            let logicalSize = vm.logicalDisplayedImageSize
             let imageRect = MetalCanvasView.displayedImageRect(
-                imageSize: imageSize,
+                imageSize: logicalSize,
                 viewSize: geo.size,
                 isFitToWindow: vm.isFitToWindow,
                 zoomScale: vm.zoomScale,
-                panOffset: vm.panOffset
+                panOffset: vm.panOffset,
+                backingScale: backingScale
             )
             ZStack(alignment: .topLeading) {
                 MetalCanvasView(
@@ -39,11 +43,13 @@ public struct DevelopCanvasContainerView: View {
                     showClipping: vm.showClipping,
                     isHoldingBefore: vm.isHoldingBefore,
                     maskOverlayImage: vm.activeMaskOverlayCI,
-                    viewSize: geo.size
+                    viewSize: geo.size,
+                    logicalImageSize: logicalSize
                 )
                 .frame(width: geo.size.width, height: geo.size.height)
-                .gesture(panGesture(imageSize: imageSize, viewSize: geo.size))
+                .gesture(panGesture(imageSize: logicalSize, viewSize: geo.size, backingScale: backingScale))
                 .simultaneousGesture(magnificationGesture)
+                .onContinuousHover { phase in updateHoveredRGB(phase: phase, imageRect: imageRect) }
                 .onTapGesture(count: 2) {
                     if vm.isFitToWindow { vm.zoom100() } else { vm.zoomFit() }
                 }
@@ -70,7 +76,7 @@ public struct DevelopCanvasContainerView: View {
                     eyedropperHitLayer(imageRect: imageRect)
                 }
 
-                HistogramOverlayView(histogram: vm.histogram)
+                HistogramOverlayView(histogram: vm.histogram, sampledRGB: hoveredRGB)
                     .padding(14)
 
                 VStack {
@@ -82,17 +88,36 @@ public struct DevelopCanvasContainerView: View {
                 }
                 .padding(14)
             }
+            .onAppear { vm.updateCanvasMetrics(viewSize: geo.size, backingScale: backingScale) }
+            .onChange(of: geo.size) { _, newSize in vm.updateCanvasMetrics(viewSize: newSize, backingScale: backingScale) }
+            .onChange(of: displayScale) { _, newScale in vm.updateCanvasMetrics(viewSize: geo.size, backingScale: Double(newScale)) }
         }
     }
 
-    private func panGesture(imageSize: CGSize, viewSize: CGSize) -> some Gesture {
+    private func updateHoveredRGB(phase: HoverPhase, imageRect: CGRect) {
+        guard case .active(let loc) = phase,
+              imageRect.contains(loc),
+              let src = displayedCI ?? vm.activePreviewCI ?? vm.activeOriginalCI else {
+            hoveredRGB = nil
+            return
+        }
+        let nx = min(max((loc.x - imageRect.minX) / max(imageRect.width, 1), 0), 1)
+        let ny = min(max((loc.y - imageRect.minY) / max(imageRect.height, 1), 0), 1)
+        guard let rgb = PixelColorSampler.sampleSRGB(from: src, normalizedPoint: CGPoint(x: nx, y: ny)) else {
+            hoveredRGB = nil
+            return
+        }
+        hoveredRGB = (Int((rgb.0 * 255).rounded()), Int((rgb.1 * 255).rounded()), Int((rgb.2 * 255).rounded()))
+    }
+
+    private func panGesture(imageSize: CGSize, viewSize: CGSize, backingScale: Double) -> some Gesture {
         DragGesture(minimumDistance: 2)
             .onChanged { value in
                 guard !vm.isFitToWindow, !vm.isCropMode, !vm.isStraightenMode, !vm.isEyedropperActive else { return }
                 let start = dragStartPan ?? vm.panOffset
                 if dragStartPan == nil { dragStartPan = start }
                 let raw = CGSize(width: start.width + value.translation.width, height: start.height + value.translation.height)
-                vm.panOffset = CanvasViewportMath.clampPan(offset: raw, imageSize: imageSize, viewSize: viewSize, scale: vm.zoomScale)
+                vm.panOffset = CanvasViewportMath.clampPan(offset: raw, imageSize: imageSize, viewSize: viewSize, scale: vm.zoomScale, backingScale: backingScale)
             }
             .onEnded { _ in dragStartPan = nil }
     }
@@ -100,7 +125,7 @@ public struct DevelopCanvasContainerView: View {
     private var magnificationGesture: some Gesture {
         MagnificationGesture()
             .onChanged { value in
-                let base = pinchBaseZoom ?? (vm.isFitToWindow ? 0.5 : vm.zoomScale)
+                let base = pinchBaseZoom ?? vm.effectiveZoomScale
                 if pinchBaseZoom == nil { pinchBaseZoom = base }
                 vm.setZoom(base * Double(value))
             }
@@ -160,16 +185,16 @@ public struct DevelopCanvasContainerView: View {
             Button("-") { vm.zoomOut() }
             Button("Fit") { vm.zoomFit() }
                 .foregroundStyle(vm.isFitToWindow ? Color.accentColor : .primary)
+            Button("50%") { vm.setZoom(0.5) }
+                .foregroundStyle(!vm.isFitToWindow && abs(vm.zoomScale - 0.5) < 0.01 ? Color.accentColor : .primary)
             Button("100%") { vm.zoom100() }
                 .foregroundStyle(!vm.isFitToWindow && abs(vm.zoomScale - 1.0) < 0.01 ? Color.accentColor : .primary)
             Button("200%") { vm.setZoom(2.0) }
                 .foregroundStyle(!vm.isFitToWindow && abs(vm.zoomScale - 2.0) < 0.01 ? Color.accentColor : .primary)
             Button("+") { vm.zoomIn() }
-            if !vm.isFitToWindow {
-                Text("\(Int(vm.zoomScale * 100))%")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
+            Text("\(Int((vm.effectiveZoomScale * 100).rounded()))%")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
         }
         .buttonStyle(.borderless)
         .font(.caption2.bold())

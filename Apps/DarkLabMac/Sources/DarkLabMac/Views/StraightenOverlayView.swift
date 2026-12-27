@@ -2,6 +2,7 @@ import DarkLabCore
 import SwiftUI
 
 public struct StraightenOverlayView: View {
+    private static let canvasSpaceName = "darklab.straighten.canvas"
     @Bindable var vm: StudioViewModel
     public let imageRect: CGRect
     @State private var lineStart: CGPoint?
@@ -13,7 +14,7 @@ public struct StraightenOverlayView: View {
     }
 
     public var body: some View {
-        ZStack {
+        ZStack(alignment: .topLeading) {
             alignmentGrid
             if vm.isStraightenMode {
                 referenceLineLayer
@@ -21,6 +22,7 @@ public struct StraightenOverlayView: View {
                 bottomHudBar
             }
         }
+        .coordinateSpace(name: Self.canvasSpaceName)
     }
 
     private var alignmentGrid: some View {
@@ -64,14 +66,12 @@ public struct StraightenOverlayView: View {
     }
 
     private var referenceLineLayer: some View {
-        ZStack {
+        ZStack(alignment: .topLeading) {
             CanvasCursorOverlay(cursor: .crosshair)
                 .frame(width: imageRect.width, height: imageRect.height)
                 .position(x: imageRect.midX, y: imageRect.midY)
             Color.clear
                 .contentShape(Rectangle())
-                .frame(width: imageRect.width, height: imageRect.height)
-                .position(x: imageRect.midX, y: imageRect.midY)
                 .gesture(levelDragGesture)
             liveAngleBadge
         }
@@ -91,14 +91,18 @@ public struct StraightenOverlayView: View {
     }
 
     private var levelDragGesture: some Gesture {
-        DragGesture(minimumDistance: 4, coordinateSpace: .local)
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.canvasSpaceName))
             .onChanged { value in
-                lineStart = CGPoint(x: imageRect.minX + value.startLocation.x, y: imageRect.minY + value.startLocation.y)
-                lineEnd = CGPoint(x: imageRect.minX + value.location.x, y: imageRect.minY + value.location.y)
+                guard imageRect.contains(value.startLocation) else { return }
+                lineStart = StraightenMath.clampPoint(value.startLocation, to: imageRect)
+                lineEnd = StraightenMath.clampPoint(value.location, to: imageRect)
             }
             .onEnded { value in
-                let start = CGPoint(x: imageRect.minX + value.startLocation.x, y: imageRect.minY + value.startLocation.y)
-                let end = CGPoint(x: imageRect.minX + value.location.x, y: imageRect.minY + value.location.y)
+                guard imageRect.contains(value.startLocation) else {
+                    lineStart = nil; lineEnd = nil; return
+                }
+                let start = StraightenMath.clampPoint(value.startLocation, to: imageRect)
+                let end = StraightenMath.clampPoint(value.location, to: imageRect)
                 lineStart = nil
                 lineEnd = nil
                 vm.applyStraightenReferenceLine(from: start, to: end)

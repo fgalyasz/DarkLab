@@ -8,46 +8,92 @@ import SwiftUI
 
 public struct HistogramOverlayView: View {
     public let histogram: RGBHistogram
+    public let sampledRGB: (Int, Int, Int)?
 
-    public init(histogram: RGBHistogram) {
+    public init(histogram: RGBHistogram, sampledRGB: (Int, Int, Int)? = nil) {
         self.histogram = histogram
+        self.sampledRGB = sampledRGB
+    }
+
+    private var readoutRGB: (Int, Int, Int) {
+        sampledRGB ?? (histogram.meanRed, histogram.meanGreen, histogram.meanBlue)
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Canvas { ctx, size in
-                drawChannel(ctx: ctx, size: size, bins: histogram.red, color: .red.opacity(0.65))
-                drawChannel(ctx: ctx, size: size, bins: histogram.green, color: .green.opacity(0.65))
-                drawChannel(ctx: ctx, size: size, bins: histogram.blue, color: .blue.opacity(0.65))
-                drawChannel(ctx: ctx, size: size, bins: histogram.luminance, color: .white.opacity(0.45))
+        let curves = HistogramCurveMath.normalize(red: histogram.red, green: histogram.green, blue: histogram.blue)
+        let rgb = readoutRGB
+        VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                Canvas { ctx, size in
+                    drawPhotomatorHistogram(ctx: ctx, size: size, curves: curves)
+                }
+                .frame(width: 204, height: 74)
+                .padding(.top, 8)
+                .padding(.horizontal, 6)
+                clippingIndicators
             }
-            .frame(width: 176, height: 64)
-            HStack(spacing: 10) {
-                Text("S: \(Int(histogram.shadowClippedRatio * 100))%")
-                Spacer()
-                Text("H: \(Int(histogram.highlightClippedRatio * 100))%")
+            Divider().overlay(.white.opacity(0.14))
+            HStack(spacing: 14) {
+                Text("R: \(rgb.0)")
+                Text("G: \(rgb.1)")
+                Text("B: \(rgb.2)")
             }
-            .frame(width: 176)
-            .font(.system(size: 10, design: .monospaced))
-            .foregroundStyle(.secondary)
+            .frame(width: 216, height: 22)
+            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            .foregroundStyle(.primary.opacity(0.88))
         }
-        .padding(8)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.12), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.14), lineWidth: 1))
     }
 
-    private func drawChannel(ctx: GraphicsContext, size: CGSize, bins: [Int], color: Color) {
-        let maxVal = max(bins.max() ?? 1, 1)
-        var path = Path()
-        path.move(to: CGPoint(x: 0, y: size.height))
-        for (i, v) in bins.enumerated() {
-            let x = CGFloat(i) / 255.0 * size.width
-            let y = size.height - (CGFloat(v) / CGFloat(maxVal)) * size.height
-            path.addLine(to: CGPoint(x: x, y: y))
+    @ViewBuilder
+    private var clippingIndicators: some View {
+        HStack {
+            Circle()
+                .fill(histogram.shadowClippedRatio > 0.01 ? Color.blue.opacity(0.85) : .clear)
+                .frame(width: 5, height: 5)
+            Spacer()
+            Circle()
+                .fill(histogram.highlightClippedRatio > 0.01 ? Color.red.opacity(0.85) : .clear)
+                .frame(width: 5, height: 5)
         }
+        .padding(.horizontal, 7)
+        .padding(.top, 5)
+    }
+
+    private func drawPhotomatorHistogram(ctx: GraphicsContext, size: CGSize, curves: NormalizedRGBCurves) {
+        drawFilledChannel(ctx: ctx, size: size, values: curves.overlap, color: Color.gray.opacity(0.45))
+        drawFilledChannel(ctx: ctx, size: size, values: curves.red, color: Color(red: 1.0, green: 0.27, blue: 0.23).opacity(0.24))
+        drawFilledChannel(ctx: ctx, size: size, values: curves.green, color: Color(red: 0.22, green: 0.84, blue: 0.35).opacity(0.24))
+        drawFilledChannel(ctx: ctx, size: size, values: curves.blue, color: Color(red: 0.16, green: 0.56, blue: 1.0).opacity(0.26))
+        drawStrokedChannel(ctx: ctx, size: size, values: curves.red, color: Color(red: 1.0, green: 0.32, blue: 0.26).opacity(0.95))
+        drawStrokedChannel(ctx: ctx, size: size, values: curves.green, color: Color(red: 0.25, green: 0.86, blue: 0.38).opacity(0.92))
+        drawStrokedChannel(ctx: ctx, size: size, values: curves.blue, color: Color(red: 0.22, green: 0.62, blue: 1.0).opacity(0.95))
+    }
+
+    private func drawFilledChannel(ctx: GraphicsContext, size: CGSize, values: [Double], color: Color) {
+        guard values.count > 1 else { return }
+        var path = contourPath(size: size, values: values)
         path.addLine(to: CGPoint(x: size.width, y: size.height))
+        path.addLine(to: CGPoint(x: 0, y: size.height))
         path.closeSubpath()
         ctx.fill(path, with: .color(color))
+    }
+
+    private func drawStrokedChannel(ctx: GraphicsContext, size: CGSize, values: [Double], color: Color) {
+        guard values.count > 1 else { return }
+        ctx.stroke(contourPath(size: size, values: values), with: .color(color), lineWidth: 1.25)
+    }
+
+    private func contourPath(size: CGSize, values: [Double]) -> Path {
+        var path = Path()
+        let denom = CGFloat(max(values.count - 1, 1))
+        for (i, v) in values.enumerated() {
+            let x = CGFloat(i) / denom * size.width
+            let y = size.height - CGFloat(v) * (size.height - 2)
+            if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+        }
+        return path
     }
 }
 
@@ -107,6 +153,7 @@ public struct MetalCanvasView: NSViewRepresentable {
     public let isHoldingBefore: Bool
     public let maskOverlayImage: CIImage?
     public let viewSize: CGSize
+    public let logicalImageSize: CGSize
 
     public init(
         originalImage: CIImage?,
@@ -120,7 +167,8 @@ public struct MetalCanvasView: NSViewRepresentable {
         showClipping: Bool = false,
         isHoldingBefore: Bool = false,
         maskOverlayImage: CIImage? = nil,
-        viewSize: CGSize = .zero
+        viewSize: CGSize = .zero,
+        logicalImageSize: CGSize = .zero
     ) {
         self.originalImage = originalImage
         self.renderedImage = renderedImage
@@ -134,6 +182,7 @@ public struct MetalCanvasView: NSViewRepresentable {
         self.isHoldingBefore = isHoldingBefore
         self.maskOverlayImage = maskOverlayImage
         self.viewSize = viewSize
+        self.logicalImageSize = logicalImageSize
     }
 
     public static func displayedImageRect(
@@ -141,14 +190,16 @@ public struct MetalCanvasView: NSViewRepresentable {
         viewSize: CGSize,
         isFitToWindow: Bool,
         zoomScale: Double,
-        panOffset: CGSize
+        panOffset: CGSize,
+        backingScale: Double = 1.0
     ) -> CGRect {
         CanvasViewportMath.displayedImageRect(
             imageSize: imageSize,
             viewSize: viewSize,
             isFitToWindow: isFitToWindow,
             zoomScale: zoomScale,
-            panOffset: panOffset
+            panOffset: panOffset,
+            backingScale: backingScale
         )
     }
 
@@ -181,7 +232,8 @@ public struct MetalCanvasView: NSViewRepresentable {
             clipping: showClipping,
             holdingBefore: isHoldingBefore,
             hasMaskOverlay: maskOverlayImage != nil,
-            viewSize: effectiveSize
+            viewSize: effectiveSize,
+            logicalImageSize: logicalImageSize
         )
         guard changed else { return }
         c.originalImage = originalImage
@@ -194,6 +246,7 @@ public struct MetalCanvasView: NSViewRepresentable {
         c.showClipping = showClipping
         c.isHoldingBefore = isHoldingBefore
         c.maskOverlayImage = maskOverlayImage
+        c.logicalImageSize = logicalImageSize
         nsView.needsDisplay = true
     }
 
@@ -208,6 +261,7 @@ public struct MetalCanvasView: NSViewRepresentable {
         var showClipping = false
         var isHoldingBefore = false
         var maskOverlayImage: CIImage?
+        var logicalImageSize: CGSize = .zero
         private var lastRevision = -1
         private var lastBeforeAfter = false
         private var lastSplit = -1.0
@@ -218,6 +272,7 @@ public struct MetalCanvasView: NSViewRepresentable {
         private var lastHoldingBefore = false
         private var lastHasMaskOverlay = false
         private var lastViewSize: CGSize = .zero
+        private var lastLogicalImageSize: CGSize = .zero
         private let commandQueue = MetalKernelLibrary.shared.device?.makeCommandQueue()
 
         public func needsRedraw(
@@ -230,7 +285,8 @@ public struct MetalCanvasView: NSViewRepresentable {
             clipping: Bool,
             holdingBefore: Bool,
             hasMaskOverlay: Bool,
-            viewSize: CGSize = .zero
+            viewSize: CGSize = .zero,
+            logicalImageSize: CGSize = .zero
         ) -> Bool {
             let changed = lastRevision != revision || lastBeforeAfter != beforeAfter
                 || abs(lastSplit - split) > 0.001 || lastFit != fit
@@ -239,6 +295,8 @@ public struct MetalCanvasView: NSViewRepresentable {
                 || lastHasMaskOverlay != hasMaskOverlay
                 || abs(lastViewSize.width - viewSize.width) > 0.5
                 || abs(lastViewSize.height - viewSize.height) > 0.5
+                || abs(lastLogicalImageSize.width - logicalImageSize.width) > 0.5
+                || abs(lastLogicalImageSize.height - logicalImageSize.height) > 0.5
             guard changed else { return false }
             lastRevision = revision
             lastBeforeAfter = beforeAfter
@@ -250,6 +308,7 @@ public struct MetalCanvasView: NSViewRepresentable {
             lastHoldingBefore = holdingBefore
             lastHasMaskOverlay = hasMaskOverlay
             lastViewSize = viewSize
+            lastLogicalImageSize = logicalImageSize
             return true
         }
 
@@ -287,8 +346,10 @@ public struct MetalCanvasView: NSViewRepresentable {
         private func composeImage(before: CIImage?, after: CIImage, texSize: CGSize, viewSize: CGSize) -> CIImage {
             let ext = after.extent
             guard ext.width > 0, ext.height > 0 else { return after }
+            let targetLogical = (logicalImageSize.width > 0 && logicalImageSize.height > 0) ? logicalImageSize : ext.size
             let xform = CanvasViewportMath.renderTransform(
                 imageExtent: ext,
+                logicalPixelSize: targetLogical,
                 drawableSize: texSize,
                 viewSize: viewSize,
                 isFitToWindow: isFitToWindow,
@@ -304,6 +365,7 @@ public struct MetalCanvasView: NSViewRepresentable {
             }
             let beforeXform = CanvasViewportMath.renderTransform(
                 imageExtent: before.extent,
+                logicalPixelSize: targetLogical,
                 drawableSize: texSize,
                 viewSize: viewSize,
                 isFitToWindow: isFitToWindow,
@@ -311,14 +373,15 @@ public struct MetalCanvasView: NSViewRepresentable {
                 panOffset: panOffset
             )
             let fitBefore = before.transformed(by: beforeXform)
+            let pxPerPtX = viewSize.width > 0 ? texSize.width / viewSize.width : 1.0
             let displayed = CanvasViewportMath.displayedImageRect(
-                imageSize: ext.size,
+                imageSize: targetLogical,
                 viewSize: viewSize,
                 isFitToWindow: isFitToWindow,
                 zoomScale: zoomScale,
-                panOffset: panOffset
+                panOffset: panOffset,
+                backingScale: max(pxPerPtX, 1.0)
             )
-            let pxPerPtX = viewSize.width > 0 ? texSize.width / viewSize.width : 1.0
             let splitX = (displayed.minX + displayed.width * splitPosition) * pxPerPtX
             let leftRect = CGRect(x: 0, y: 0, width: splitX, height: texSize.height)
             let rightRect = CGRect(x: splitX, y: 0, width: max(0, texSize.width - splitX), height: texSize.height)

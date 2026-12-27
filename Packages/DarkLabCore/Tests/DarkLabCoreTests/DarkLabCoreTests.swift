@@ -220,17 +220,28 @@ final class DarkLabCoreTests: XCTestCase {
     }
 
     func testCanvasViewportMathZoomPanAndCropResize() {
-        XCTAssertEqual(CanvasViewportMath.clampZoom(0.05), 0.25)
-        XCTAssertEqual(CanvasViewportMath.clampZoom(8.0), 4.0)
+        XCTAssertEqual(CanvasViewportMath.clampZoom(0.01), 0.0625)
+        XCTAssertEqual(CanvasViewportMath.clampZoom(12.0), 8.0)
 
         let pan = CanvasViewportMath.clampPan(
             offset: CGSize(width: 500, height: -500),
             imageSize: CGSize(width: 1000, height: 800),
             viewSize: CGSize(width: 600, height: 600),
-            scale: 1.0
+            scale: 1.0,
+            backingScale: 1.0
         )
         XCTAssertEqual(pan.width, 200, accuracy: 0.01)
         XCTAssertEqual(pan.height, -100, accuracy: 0.01)
+
+        let retinaPan = CanvasViewportMath.clampPan(
+            offset: CGSize(width: 500, height: -500),
+            imageSize: CGSize(width: 1600, height: 1200),
+            viewSize: CGSize(width: 600, height: 500),
+            scale: 1.0,
+            backingScale: 2.0
+        )
+        XCTAssertEqual(retinaPan.width, 100, accuracy: 0.01)
+        XCTAssertEqual(retinaPan.height, -50, accuracy: 0.01)
 
         let rect = CropRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6)
         let moved = CanvasViewportMath.resizedCrop(rect, handle: .move, deltaX: 0.5, deltaY: -0.5, lockedAspect: nil, imageAspect: 1.5)
@@ -633,7 +644,8 @@ final class DarkLabCoreTests: XCTestCase {
                 viewSize: viewSize,
                 isFitToWindow: fit,
                 zoomScale: zoom,
-                panOffset: CGSize(width: 20, height: -15)
+                panOffset: CGSize(width: 20, height: -15),
+                backingScale: drawableSize.width / viewSize.width
             )
             XCTAssertEqual(screenRect.width / screenRect.height, expectedAspect, accuracy: 1e-4)
             XCTAssertEqual(screenRect.minX, expectedRect.minX, accuracy: 1e-3)
@@ -706,5 +718,61 @@ final class DarkLabCoreTests: XCTestCase {
         let geoOnly = RecipeSync.apply(groups: [.geometry], from: src, to: dst)
         XCTAssertEqual(geoOnly.geometry.cropRect, src.geometry.cropRect)
         XCTAssertEqual(geoOnly.geometry.straightenAngle, 0.0, accuracy: 1e-6)
+
+        let clamped = StraightenMath.clampPoint(
+            CGPoint(x: 50, y: 500),
+            to: CGRect(x: 100, y: 80, width: 400, height: 300)
+        )
+        XCTAssertEqual(clamped, CGPoint(x: 100, y: 380))
+    }
+
+    func testZoomParityLogicalPixelSizeAndSteps() {
+        let logical = CanvasViewportMath.logicalPixelSize(
+            renderedSize: CGSize(width: 1440, height: 1080),
+            previewSourceSize: CGSize(width: 1440, height: 1080),
+            originalSourceSize: CGSize(width: 4032, height: 3024)
+        )
+        XCTAssertEqual(logical.width, 4032, accuracy: 1)
+        XCTAssertEqual(logical.height, 3024, accuracy: 1)
+
+        let rect2x = CanvasViewportMath.displayedImageRect(
+            imageSize: logical,
+            viewSize: CGSize(width: 1200, height: 800),
+            isFitToWindow: false,
+            zoomScale: 1.0,
+            panOffset: .zero,
+            backingScale: 2.0
+        )
+        XCTAssertEqual(rect2x.width * 2.0, 4032, accuracy: 1)
+
+        let rect1x = CanvasViewportMath.displayedImageRect(
+            imageSize: logical,
+            viewSize: CGSize(width: 1200, height: 800),
+            isFitToWindow: false,
+            zoomScale: 1.0,
+            panOffset: .zero,
+            backingScale: 1.0
+        )
+        XCTAssertEqual(rect1x.width, 4032, accuracy: 1)
+
+        XCTAssertEqual(CanvasViewportMath.nextZoomStep(after: 0.5), 2.0 / 3.0, accuracy: 0.001)
+        XCTAssertEqual(CanvasViewportMath.previousZoomStep(before: 1.0), 2.0 / 3.0, accuracy: 0.001)
+    }
+
+    func testHistogramCurveMathSharedNormalizationAndOverlap() {
+        let empty = HistogramCurveMath.normalize(red: [], green: [], blue: [])
+        XCTAssertTrue(empty.red.isEmpty)
+
+        var r = [Int](repeating: 0, count: 256)
+        var g = [Int](repeating: 0, count: 256)
+        var b = [Int](repeating: 0, count: 256)
+        r[0] = 5000
+        r[120] = 100
+        g[120] = 50
+        b[120] = 25
+        let curves = HistogramCurveMath.normalize(red: r, green: g, blue: b)
+        XCTAssertGreaterThan(curves.red[120], curves.green[120])
+        XCTAssertGreaterThan(curves.green[120], curves.blue[120])
+        XCTAssertEqual(curves.overlap[120], curves.blue[120], accuracy: 1e-6)
     }
 }

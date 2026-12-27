@@ -65,6 +65,9 @@ public final class StudioViewModel {
     public var isFitToWindow = true
     public var zoomScale: Double = 1.0
     public var panOffset: CGSize = .zero
+    public var canvasViewSize: CGSize = .zero
+    public var canvasBackingScale: Double = 2.0
+    private var usesFullResRender = false
     public var isCropMode = false {
         didSet {
             if isCropMode {
@@ -645,17 +648,33 @@ public final class StudioViewModel {
     }
 
     public func reRenderActive() {
-        guard let src = activePreviewCI ?? activeOriginalCI else {
-            renderedCI = nil
-            uncroppedRenderedCI = nil
-            activeMaskOverlayCI = nil
-            histogram = .empty
-            renderRevision &+= 1
+        guard let src = renderSourceForCurrentZoom() else {
+            clearRenderedOutputs()
             return
         }
+        usesFullResRender = (src === activeOriginalCI && activeOriginalCI != nil)
         let masks = activeAssetId.flatMap { resolvedMasksByAssetId[$0] } ?? [:]
         let out = RenderPipeline.render(src, recipe: activeRecipe, resolvedMasks: masks, depthDisparity: activeDepthDisparityCI, interactivePreview: true)
         renderedCI = out
+        updateMaskOverlayAndUncropped(src: src, masks: masks, out: out)
+        renderRevision &+= 1
+        scheduleHistogramUpdate(for: out)
+    }
+
+    private func clearRenderedOutputs() {
+        renderedCI = nil
+        uncroppedRenderedCI = nil
+        activeMaskOverlayCI = nil
+        histogram = .empty
+        usesFullResRender = false
+        renderRevision &+= 1
+    }
+
+    private func renderSourceForCurrentZoom() -> CIImage? {
+        shouldUseFullResRender() ? (activeOriginalCI ?? activePreviewCI) : (activePreviewCI ?? activeOriginalCI)
+    }
+
+    private func updateMaskOverlayAndUncropped(src: CIImage, masks: [UUID: CIImage], out: CIImage) {
         if showMaskOverlay && activeRecipe.enabledSections.masks,
            let selId = selectedMaskId ?? activeRecipe.masks.first?.id,
            let mask = activeRecipe.masks.first(where: { $0.id == selId }) {
@@ -670,14 +689,47 @@ public final class StudioViewModel {
         } else {
             uncroppedRenderedCI = nil
         }
-        renderRevision &+= 1
-        scheduleHistogramUpdate(for: out)
+    }
+
+    public func updateCanvasMetrics(viewSize: CGSize, backingScale: Double) {
+        let s = max(backingScale, 1.0)
+        if abs(canvasViewSize.width - viewSize.width) > 0.5 || abs(canvasViewSize.height - viewSize.height) > 0.5 {
+            canvasViewSize = viewSize
+        }
+        if abs(canvasBackingScale - s) > 0.01 { canvasBackingScale = s }
+    }
+
+    public var logicalDisplayedImageSize: CGSize {
+        let displayed = isCropMode ? (uncroppedRenderedCI ?? renderedCI) : renderedCI
+        let renderedSize = displayed?.extent.size ?? activePreviewCI?.extent.size ?? activeOriginalCI?.extent.size ?? .zero
+        let previewSize = usesFullResRender ? activeOriginalCI?.extent.size : activePreviewCI?.extent.size
+        return CanvasViewportMath.logicalPixelSize(
+            renderedSize: renderedSize,
+            previewSourceSize: previewSize,
+            originalSourceSize: activeOriginalCI?.extent.size
+        )
+    }
+
+    public var effectiveZoomScale: Double {
+        guard isFitToWindow else { return zoomScale }
+        let fit = CanvasViewportMath.fitZoomScale(imageSize: logicalDisplayedImageSize, viewSize: canvasViewSize, backingScale: canvasBackingScale)
+        return fit > 0 ? fit : 1.0
+    }
+
+    private func shouldUseFullResRender() -> Bool {
+        guard !isFitToWindow, let orig = activeOriginalCI else { return false }
+        let origMax = max(orig.extent.width, orig.extent.height)
+        let prevMax = activePreviewCI.map { max($0.extent.width, $0.extent.height) } ?? origMax
+        let ratio = origMax > 0 ? prevMax / origMax : 1.0
+        return zoomScale > ratio
     }
 
     public func setZoom(_ scale: Double) {
         isFitToWindow = false
         zoomScale = CanvasViewportMath.clampZoom(scale)
         zoomActualSize = abs(zoomScale - 1.0) < 0.01
+        panOffset = CanvasViewportMath.clampPan(offset: panOffset, imageSize: logicalDisplayedImageSize, viewSize: canvasViewSize, scale: zoomScale, backingScale: canvasBackingScale)
+        if shouldUseFullResRender() != usesFullResRender { reRenderActive() }
     }
 
     public func zoomFit() {
@@ -685,6 +737,7 @@ public final class StudioViewModel {
         zoomScale = 1.0
         panOffset = .zero
         zoomActualSize = false
+        if shouldUseFullResRender() != usesFullResRender { reRenderActive() }
     }
 
     public func zoom100() {
@@ -692,17 +745,17 @@ public final class StudioViewModel {
         zoomScale = 1.0
         panOffset = .zero
         zoomActualSize = true
+        if shouldUseFullResRender() != usesFullResRender { reRenderActive() }
     }
 
     public func zoomIn() {
-        let base = isFitToWindow ? 0.5 : zoomScale
-        setZoom(base * 1.25)
+        setZoom(CanvasViewportMath.nextZoomStep(after: effectiveZoomScale))
     }
 
     public func zoomOut() {
-        let base = isFitToWindow ? 1.0 : zoomScale
-        let next = base / 1.25
-        if next <= 0.3 { zoomFit() } else { setZoom(next) }
+        let prev = CanvasViewportMath.previousZoomStep(before: effectiveZoomScale)
+        let fit = CanvasViewportMath.fitZoomScale(imageSize: logicalDisplayedImageSize, viewSize: canvasViewSize, backingScale: canvasBackingScale)
+        if !isFitToWindow, fit > 0, prev <= fit * 1.02 { zoomFit() } else { setZoom(prev) }
     }
 
     public func applyEyedropper(at normalizedPoint: CGPoint) {
