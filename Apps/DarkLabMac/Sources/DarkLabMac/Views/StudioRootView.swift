@@ -59,6 +59,10 @@ public struct StudioRootView: View {
                     Toggle(isOn: $vm.showHistoryPanel) {
                         Label("History", systemImage: "clock.arrow.circlepath")
                     }
+                    Toggle(isOn: $vm.showHistogramWindow) {
+                        Label("Histogram", systemImage: "chart.xyaxis.line")
+                    }
+                    .help("Show or Hide Floating Histogram Window (H)")
                     Toggle(isOn: $vm.isStraightenMode) {
                         Label("Straighten", systemImage: "level")
                     }

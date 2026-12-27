@@ -788,4 +788,71 @@ final class DarkLabMacTests: XCTestCase {
         XCTAssertEqual(vmSync.activeAssetId, "a1")
         XCTAssertEqual(vmSync.activeRecipe.tone.exposure, 0.75, accuracy: 0.001)
     }
+
+    @MainActor
+    func testFloatingHistogramStatePersistenceAndWindowControllerLifecycle() async throws {
+        let defaults = UserDefaults.standard
+        let showKey = "darklab.v2.showHistogramWindow"
+        let xKey = "darklab.v2.floatingHistogramOriginX"
+        let yKey = "darklab.v2.floatingHistogramOriginY"
+        let prevShow = defaults.object(forKey: showKey)
+        let prevX = defaults.object(forKey: xKey)
+        let prevY = defaults.object(forKey: yKey)
+        defer {
+            if let prevShow { defaults.set(prevShow, forKey: showKey) } else { defaults.removeObject(forKey: showKey) }
+            if let prevX { defaults.set(prevX, forKey: xKey) } else { defaults.removeObject(forKey: xKey) }
+            if let prevY { defaults.set(prevY, forKey: yKey) } else { defaults.removeObject(forKey: yKey) }
+        }
+        defaults.removeObject(forKey: showKey)
+        defaults.removeObject(forKey: xKey)
+        defaults.removeObject(forKey: yKey)
+
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
+        XCTAssertTrue(vm.showHistogramWindow)
+        vm.toggleHistogramWindow()
+        XCTAssertFalse(vm.showHistogramWindow)
+
+        let vmReloaded = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
+        XCTAssertFalse(vmReloaded.showHistogramWindow)
+        vmReloaded.toggleHistogramWindow()
+        XCTAssertTrue(vmReloaded.showHistogramWindow)
+
+        vm.hoveredRGB = SampledRGB(red: 170, green: 161, blue: 151)
+        await vm.bootstrap()
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+        XCTAssertNil(vm.hoveredRGB)
+
+        let canvas = CGRect(x: 100, y: 80, width: 1000, height: 700)
+        let screen = CGRect(x: 0, y: 0, width: 1728, height: 1080)
+        let controller = FloatingHistogramWindowController()
+        controller.sync(vm: vm, isVisible: true, canvasScreenFrame: canvas, visibleScreenFrames: [screen])
+        let panel = try XCTUnwrap(controller.panel)
+        XCTAssertFalse(panel.canBecomeKey)
+        XCTAssertFalse(panel.canBecomeMain)
+        XCTAssertTrue(panel.isFloatingPanel)
+        XCTAssertTrue(panel.hidesOnDeactivate)
+        XCTAssertTrue(panel.isMovableByWindowBackground)
+        XCTAssertTrue(controller.isVisible)
+        let expectedDef = FloatingHistogramWindowMath.defaultOrigin(inCanvasScreenFrame: canvas)
+        XCTAssertEqual(panel.frame.origin.x, expectedDef.x, accuracy: 1.0)
+        XCTAssertEqual(panel.frame.origin.y, expectedDef.y, accuracy: 1.0)
+
+        vm.setFloatingHistogramOrigin(FloatingWindowOrigin(x: 520, y: 420))
+        controller.hide()
+        XCTAssertFalse(controller.isVisible)
+        controller.sync(vm: vm, isVisible: true, canvasScreenFrame: canvas, visibleScreenFrames: [screen])
+        XCTAssertEqual(panel.frame.origin.x, 520, accuracy: 1.0)
+        XCTAssertEqual(panel.frame.origin.y, 420, accuracy: 1.0)
+
+        let tokenBefore = vm.histogramPositionResetToken
+        vm.resetFloatingHistogramPosition()
+        XCTAssertNil(vm.floatingHistogramOrigin)
+        XCTAssertEqual(vm.histogramPositionResetToken, tokenBefore + 1)
+        controller.sync(vm: vm, isVisible: true, canvasScreenFrame: canvas, visibleScreenFrames: [screen])
+        XCTAssertEqual(panel.frame.origin.x, expectedDef.x, accuracy: 1.0)
+        XCTAssertEqual(panel.frame.origin.y, expectedDef.y, accuracy: 1.0)
+
+        controller.close()
+        XCTAssertNil(controller.panel)
+    }
 }

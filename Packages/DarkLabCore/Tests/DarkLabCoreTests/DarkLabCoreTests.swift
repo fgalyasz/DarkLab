@@ -805,4 +805,57 @@ final class DarkLabCoreTests: XCTestCase {
         _ = stack.redo()
         XCTAssertEqual(stack.activeEntryId, id1)
     }
+
+    func testSampledRGBClampingAndConversion() {
+        let clamped = SampledRGB(red: -12, green: 128, blue: 310)
+        XCTAssertEqual(clamped.red, 0)
+        XCTAssertEqual(clamped.green, 128)
+        XCTAssertEqual(clamped.blue, 255)
+        XCTAssertEqual(clamped.tuple.0, 0)
+        XCTAssertEqual(clamped.tuple.1, 128)
+        XCTAssertEqual(clamped.tuple.2, 255)
+
+        let unit = SampledRGB.fromUnit(r: -0.2, g: 0.5, b: 1.4)
+        XCTAssertEqual(unit, SampledRGB(red: 0, green: 128, blue: 255))
+    }
+
+    func testFloatingHistogramWindowMathDefaultAndClamping() {
+        let canvas = CGRect(x: 100, y: 80, width: 1000, height: 700)
+        let def = FloatingHistogramWindowMath.defaultOrigin(inCanvasScreenFrame: canvas)
+        XCTAssertEqual(def.x, 114, accuracy: 0.01)
+        XCTAssertEqual(def.y, 780 - 14 - 106, accuracy: 0.01)
+
+        let primary = CGRect(x: 0, y: 0, width: 1728, height: 1080)
+        let secondary = CGRect(x: 1728, y: 0, width: 2560, height: 1440)
+
+        let negClamped = FloatingHistogramWindowMath.clampedOrigin(CGPoint(x: -50, y: -20), visibleScreenFrames: [primary])
+        XCTAssertEqual(negClamped, CGPoint(x: 0, y: 0))
+
+        let maxClamped = FloatingHistogramWindowMath.clampedOrigin(CGPoint(x: 1700, y: 1050), visibleScreenFrames: [primary])
+        XCTAssertEqual(maxClamped, CGPoint(x: 1728 - 220, y: 1080 - 106))
+
+        let onSecondary = FloatingHistogramWindowMath.clampedOrigin(CGPoint(x: 2000, y: 500), visibleScreenFrames: [primary, secondary])
+        XCTAssertEqual(onSecondary, CGPoint(x: 2000, y: 500))
+
+        let disconnectedSnap = FloatingHistogramWindowMath.clampedOrigin(CGPoint(x: 2200, y: 500), visibleScreenFrames: [primary])
+        XCTAssertEqual(disconnectedSnap.x, 1728 - 220, accuracy: 0.01)
+
+        let emptyScreens = FloatingHistogramWindowMath.clampedOrigin(CGPoint(x: 123, y: 456), visibleScreenFrames: [])
+        XCTAssertEqual(emptyScreens, CGPoint(x: 123, y: 456))
+
+        let saved = FloatingWindowOrigin(x: 420, y: 310)
+        let resolvedSaved = FloatingHistogramWindowMath.resolvedOrigin(
+            savedOrigin: saved,
+            canvasScreenFrame: canvas,
+            visibleScreenFrames: [primary]
+        )
+        XCTAssertEqual(resolvedSaved, CGPoint(x: 420, y: 310))
+
+        let resolvedDefault = FloatingHistogramWindowMath.resolvedOrigin(
+            savedOrigin: nil,
+            canvasScreenFrame: canvas,
+            visibleScreenFrames: [primary]
+        )
+        XCTAssertEqual(resolvedDefault, def)
+    }
 }

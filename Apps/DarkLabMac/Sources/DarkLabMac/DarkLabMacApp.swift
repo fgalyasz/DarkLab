@@ -169,6 +169,14 @@ struct DarkLabMacApp: App {
             vm.updateRecipe(r, label: step, detail: String(format: "%+.1f", r.tone.exposure), recordHistoryNow: true)
         }
         vm.lastAutoSavedAt = Date()
+        vm.histogram = sampleHistogram()
+        vm.hoveredRGB = SampledRGB(red: 170, green: 161, blue: 151)
+        let hudPreview = ZStack {
+            Color(red: 0.086, green: 0.086, blue: 0.098)
+            FloatingHistogramHUDView(vm: vm, onClose: {}, onResetPosition: {})
+                .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+        }
+        renderPNG(hudPreview, size: CGSize(width: 244, height: 130), to: outDir.appendingPathComponent("floating_histogram_hud.png"))
         renderPNG(HistogramOverlayView(histogram: sampleHistogram(), sampledRGB: (40, 37, 31)), size: CGSize(width: 240, height: 120), to: outDir.appendingPathComponent("histogram.png"))
         renderPNG(ActionHistoryPanelView(vm: vm), size: CGSize(width: 204, height: 520), to: outDir.appendingPathComponent("history_panel.png"))
         vm.setLibraryColumnsPerRow(5)
@@ -229,6 +237,15 @@ struct DarkLabMacApp: App {
                 Button("Mask Red Overlay") { vm.showMaskOverlay.toggle() }
                     .keyboardShortcut("o", modifiers: [])
                     .disabled(vm.workspaceMode != .develop)
+                Button(vm.showHistogramWindow ? "Hide Histogram Window" : "Show Histogram Window") {
+                    vm.toggleHistogramWindow()
+                }
+                .keyboardShortcut("h", modifiers: [])
+                .disabled(vm.workspaceMode != .develop)
+                Button("Reset Histogram Position") {
+                    vm.resetFloatingHistogramPosition()
+                }
+                .disabled(vm.workspaceMode != .develop)
                 Divider()
                 Button("Zoom In") { vm.zoomIn() }
                     .keyboardShortcut("=", modifiers: .command)

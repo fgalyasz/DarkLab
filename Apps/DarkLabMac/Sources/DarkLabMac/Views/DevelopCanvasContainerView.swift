@@ -8,7 +8,6 @@ public struct DevelopCanvasContainerView: View {
     @State private var dragStartPan: CGSize?
     @State private var pinchBaseZoom: Double?
     @State private var eyedropperPreviewRGB: (Double, Double, Double)?
-    @State private var hoveredRGB: (Int, Int, Int)?
 
     public init(vm: StudioViewModel) {
         self.vm = vm
@@ -76,8 +75,9 @@ public struct DevelopCanvasContainerView: View {
                     eyedropperHitLayer(imageRect: imageRect)
                 }
 
-                HistogramOverlayView(histogram: vm.histogram, sampledRGB: hoveredRGB)
-                    .padding(14)
+                FloatingHistogramAnchorBridge(vm: vm, isVisible: vm.workspaceMode == .develop && vm.showHistogramWindow)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .allowsHitTesting(false)
 
                 VStack {
                     Spacer()
@@ -98,16 +98,16 @@ public struct DevelopCanvasContainerView: View {
         guard case .active(let loc) = phase,
               imageRect.contains(loc),
               let src = displayedCI ?? vm.activePreviewCI ?? vm.activeOriginalCI else {
-            hoveredRGB = nil
+            vm.hoveredRGB = nil
             return
         }
         let nx = min(max((loc.x - imageRect.minX) / max(imageRect.width, 1), 0), 1)
         let ny = min(max((loc.y - imageRect.minY) / max(imageRect.height, 1), 0), 1)
         guard let rgb = PixelColorSampler.sampleSRGB(from: src, normalizedPoint: CGPoint(x: nx, y: ny)) else {
-            hoveredRGB = nil
+            vm.hoveredRGB = nil
             return
         }
-        hoveredRGB = (Int((rgb.0 * 255).rounded()), Int((rgb.1 * 255).rounded()), Int((rgb.2 * 255).rounded()))
+        vm.hoveredRGB = SampledRGB.fromUnit(r: rgb.0, g: rgb.1, b: rgb.2)
     }
 
     private func panGesture(imageSize: CGSize, viewSize: CGSize, backingScale: Double) -> some Gesture {
