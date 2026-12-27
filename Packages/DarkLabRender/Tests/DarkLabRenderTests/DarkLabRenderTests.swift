@@ -455,4 +455,17 @@ final class DarkLabRenderTests: XCTestCase {
         coarseR.filmGrain.size = 0.8
         XCTAssertGreaterThan(adjacentCorrelation(renderSRGBBytes(input, recipe: coarseR)), adjacentCorrelation(renderSRGBBytes(input, recipe: fineR)))
     }
+
+    func testHistogramMeanRGBReadoutAndEmptyGuard() {
+        let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+        let color = CIColor(red: 40.0 / 255.0, green: 37.0 / 255.0, blue: 31.0 / 255.0, alpha: 1.0, colorSpace: srgb)!
+        let img = CIImage(color: color).cropped(to: CGRect(x: 0, y: 0, width: 32, height: 32))
+        let hist = HistogramCalculator.compute(img)
+        XCTAssertEqual(hist.meanRed, 40, accuracy: 1)
+        XCTAssertEqual(hist.meanGreen, 37, accuracy: 1)
+        XCTAssertEqual(hist.meanBlue, 31, accuracy: 1)
+
+        let emptyHist = HistogramCalculator.compute(CIImage.empty())
+        XCTAssertEqual(emptyHist, .empty)
+    }
 }

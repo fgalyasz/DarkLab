@@ -688,4 +688,30 @@ final class DarkLabMacTests: XCTestCase {
         vm.undo()
         XCTAssertEqual(vm.activeRecipe.geometry.straightenAngle, 6.2, accuracy: 0.05)
     }
+
+    @MainActor
+    func testZoomParity100PercentFullResAndHistogramOverlayRender() async throws {
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
+        await vm.bootstrap()
+        await vm.openAsset(vm.assets[0], enterDevelop: true)
+        vm.updateCanvasMetrics(viewSize: CGSize(width: 900, height: 600), backingScale: 2.0)
+
+        let fitZoom = vm.effectiveZoomScale
+        XCTAssertGreaterThan(fitZoom, 0.05)
+        XCTAssertLessThan(fitZoom, 2.0)
+
+        vm.zoom100()
+        XCTAssertFalse(vm.isFitToWindow)
+        XCTAssertEqual(vm.effectiveZoomScale, 1.0, accuracy: 0.001)
+        vm.zoomIn()
+        XCTAssertEqual(vm.zoomScale, 1.5, accuracy: 0.01)
+        vm.zoomOut()
+        XCTAssertEqual(vm.zoomScale, 1.0, accuracy: 0.01)
+
+        let renderer = ImageRenderer(content: HistogramOverlayView(histogram: vm.histogram, sampledRGB: (40, 37, 31)).preferredColorScheme(.dark))
+        renderer.scale = 1.0
+        let cg = try XCTUnwrap(renderer.cgImage)
+        XCTAssertGreaterThan(cg.width, 200)
+        XCTAssertGreaterThan(cg.height, 80)
+    }
 }

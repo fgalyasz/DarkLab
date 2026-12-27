@@ -8,6 +8,13 @@ public enum StraightenMath {
         min(max(degrees, angleRange.lowerBound), angleRange.upperBound)
     }
 
+    public static func clampPoint(_ point: CGPoint, to rect: CGRect) -> CGPoint {
+        CGPoint(
+            x: min(max(point.x, rect.minX), rect.maxX),
+            y: min(max(point.y, rect.minY), rect.maxY)
+        )
+    }
+
     public static func roundTenth(_ degrees: Double) -> Double {
         (degrees * 10.0).rounded() / 10.0
     }

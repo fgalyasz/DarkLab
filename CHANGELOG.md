@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.7.0 - 2026-12-27
+
+- **Adobe/Photomator Zoom Parity, Photomator RGB Histogram & Straighten Alignment (`FR-452`, `FR-454`, `FR-455`, `ADR-226`–`ADR-228`):**
+  - Updated `CanvasViewportMath` and `StudioViewModel` so `100%` zoom maps 1 original image pixel to 1 physical screen pixel using original logical pixel dimensions and display `backingScale`, added standard zoom stops (`6.25%`–`800%`), and promoted rendering to full-resolution `activeOriginalCI` when zoomed beyond preview scale.
+  - Added `HistogramCurveMath` (`DarkLabCore`) and updated `HistogramCalculator` + `HistogramOverlayView` to render Photomator-style RGB curves with shared-peak normalization, neutral gray triple-overlap base, translucent R/G/B fills, stroked contours, and a live `R: G: B:` hovered/mean pixel readout bar.
+  - Fixed `StraightenOverlayView` cursor/line vertical offset by binding drag gestures to a named canvas coordinate space and clamping endpoints cleanly via `StraightenMath.clampPoint`.
+
 ## 2.6.0 - 2026-12-26
 
 - **Standalone Straighten & Interactive Horizon Level Tool (`FR-446`–`FR-451`, `ADR-225`):**

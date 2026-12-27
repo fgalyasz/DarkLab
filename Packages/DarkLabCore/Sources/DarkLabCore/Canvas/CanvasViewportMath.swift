@@ -14,6 +14,10 @@ public enum CropHandle: CaseIterable, Sendable {
 }
 
 public enum CanvasViewportMath {
+    public static let standardZoomSteps: [Double] = [
+        0.0625, 0.125, 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0, 1.5, 2.0, 3.0, 4.0, 8.0
+    ]
+
     public static func pixelDrawableSize(viewSize: CGSize, backingScale: Double) -> CGSize {
         guard viewSize.width > 0, viewSize.height > 0 else { return .zero }
         let s = max(backingScale, 1.0)
@@ -23,21 +27,44 @@ public enum CanvasViewportMath {
         )
     }
 
+    public static func logicalPixelSize(
+        renderedSize: CGSize,
+        previewSourceSize: CGSize?,
+        originalSourceSize: CGSize?
+    ) -> CGSize {
+        guard renderedSize.width > 0, renderedSize.height > 0 else { return .zero }
+        guard let prev = previewSourceSize, let orig = originalSourceSize,
+              prev.width > 0, prev.height > 0, orig.width > 0, orig.height > 0 else { return renderedSize }
+        let prevMax = max(prev.width, prev.height)
+        let origMax = max(orig.width, orig.height)
+        guard origMax > prevMax else { return renderedSize }
+        let ratio = origMax / prevMax
+        return CGSize(width: (renderedSize.width * ratio).rounded(), height: (renderedSize.height * ratio).rounded())
+    }
+
+    public static func fitZoomScale(
+        imageSize: CGSize,
+        viewSize: CGSize,
+        backingScale: Double = 1.0
+    ) -> Double {
+        guard imageSize.width > 0, imageSize.height > 0, viewSize.width > 0, viewSize.height > 0 else { return 0 }
+        let s = max(backingScale, 1.0)
+        return min((viewSize.width * s) / imageSize.width, (viewSize.height * s) / imageSize.height) * 0.94
+    }
+
     public static func displayedImageRect(
         imageSize: CGSize,
         viewSize: CGSize,
         isFitToWindow: Bool,
         zoomScale: Double,
-        panOffset: CGSize
+        panOffset: CGSize,
+        backingScale: Double = 1.0
     ) -> CGRect {
-        guard imageSize.width > 0, imageSize.height > 0, viewSize.width > 0, viewSize.height > 0 else {
-            return .zero
-        }
-        let scale = isFitToWindow
-            ? min(viewSize.width / imageSize.width, viewSize.height / imageSize.height) * 0.94
-            : zoomScale
-        let w = imageSize.width * scale
-        let h = imageSize.height * scale
+        guard imageSize.width > 0, imageSize.height > 0, viewSize.width > 0, viewSize.height > 0 else { return .zero }
+        let s = max(backingScale, 1.0)
+        let scale = isFitToWindow ? fitZoomScale(imageSize: imageSize, viewSize: viewSize, backingScale: s) : zoomScale
+        let w = (imageSize.width * scale) / s
+        let h = (imageSize.height * scale) / s
         let x = (viewSize.width - w) * 0.5 + (isFitToWindow ? 0 : panOffset.width)
         let y = (viewSize.height - h) * 0.5 + (isFitToWindow ? 0 : panOffset.height)
         return CGRect(x: x, y: y, width: w, height: h)
@@ -45,6 +72,7 @@ public enum CanvasViewportMath {
 
     public static func renderTransform(
         imageExtent: CGRect,
+        logicalPixelSize: CGSize? = nil,
         drawableSize: CGSize,
         viewSize: CGSize,
         isFitToWindow: Bool,
@@ -55,15 +83,17 @@ public enum CanvasViewportMath {
             return .identity
         }
         let effectiveView = (viewSize.width > 0 && viewSize.height > 0) ? viewSize : drawableSize
+        let pxPerPtX = drawableSize.width / effectiveView.width
+        let pxPerPtY = drawableSize.height / effectiveView.height
+        let targetSize = (logicalPixelSize.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }) ?? imageExtent.size
         let rect = displayedImageRect(
-            imageSize: imageExtent.size,
+            imageSize: targetSize,
             viewSize: effectiveView,
             isFitToWindow: isFitToWindow,
             zoomScale: zoomScale,
-            panOffset: panOffset
+            panOffset: panOffset,
+            backingScale: max(pxPerPtX, 1.0)
         )
-        let pxPerPtX = drawableSize.width / effectiveView.width
-        let pxPerPtY = drawableSize.height / effectiveView.height
         let sx = (rect.width * pxPerPtX) / imageExtent.width
         let sy = (rect.height * pxPerPtY) / imageExtent.height
         let ciX = rect.minX * pxPerPtX
@@ -73,23 +103,29 @@ public enum CanvasViewportMath {
     }
 
     public static func clampZoom(_ scale: Double) -> Double {
-        min(max(scale, 0.25), 4.0)
+        min(max(scale, 0.0625), 8.0)
+    }
+
+    public static func nextZoomStep(after scale: Double) -> Double {
+        standardZoomSteps.first { $0 > scale * 1.02 } ?? 8.0
+    }
+
+    public static func previousZoomStep(before scale: Double) -> Double {
+        standardZoomSteps.last { $0 < scale / 1.02 } ?? 0.0625
     }
 
     public static func clampPan(
         offset: CGSize,
         imageSize: CGSize,
         viewSize: CGSize,
-        scale: Double
+        scale: Double,
+        backingScale: Double = 1.0
     ) -> CGSize {
-        guard imageSize.width > 0, imageSize.height > 0, viewSize.width > 0, viewSize.height > 0 else {
-            return .zero
-        }
-        let maxX = max(0, (imageSize.width * scale - viewSize.width) * 0.5)
-        let maxY = max(0, (imageSize.height * scale - viewSize.height) * 0.5)
-        let cx = min(max(offset.width, -maxX), maxX)
-        let cy = min(max(offset.height, -maxY), maxY)
-        return CGSize(width: cx, height: cy)
+        guard imageSize.width > 0, imageSize.height > 0, viewSize.width > 0, viewSize.height > 0 else { return .zero }
+        let s = max(backingScale, 1.0)
+        let maxX = max(0, (imageSize.width * scale / s - viewSize.width) * 0.5)
+        let maxY = max(0, (imageSize.height * scale / s - viewSize.height) * 0.5)
+        return CGSize(width: min(max(offset.width, -maxX), maxX), height: min(max(offset.height, -maxY), maxY))
     }
 
     public static func viewToNormalizedImage(point: CGPoint, imageRect: CGRect) -> CGPoint? {
