@@ -120,4 +120,29 @@ final class DarkLabAITests: XCTestCase {
         let residual = HorizonStraightenDetector.detectAngle(in: leveledCG) ?? 0
         XCTAssertLessThan(abs(residual), 2.5)
     }
+
+    func testCullMetricExtractorMeasuresExposureContrastAndSimilarity() async throws {
+        let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+        let darkCI = CIImage(color: CIColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1, colorSpace: srgb)!).cropped(to: CGRect(x: 0, y: 0, width: 96, height: 96))
+        let darkCG = try XCTUnwrap(MetalKernelLibrary.shared.ciContext.createCGImage(darkCI, from: darkCI.extent))
+        let mDark = await CullMetricExtractor.analyze(cgImage: darkCG)
+        XCTAssertGreaterThan(mDark.shadowClippedRatio, 0.90)
+        XCTAssertLessThan(mDark.meanLuminance, 0.05)
+        XCTAssertLessThan(mDark.contrastScore, 0.15)
+
+        let brightCI = CIImage(color: CIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1, colorSpace: srgb)!).cropped(to: CGRect(x: 0, y: 0, width: 96, height: 96))
+        let brightCG = try XCTUnwrap(MetalKernelLibrary.shared.ciContext.createCGImage(brightCI, from: brightCI.extent))
+        let mBright = await CullMetricExtractor.analyze(cgImage: brightCG)
+        XCTAssertGreaterThan(mBright.highlightClippedRatio, 0.90)
+        XCTAssertGreaterThan(mBright.meanLuminance, 0.95)
+
+        let checker = makeCheckerboardCGImage(size: 128)
+        let m1 = await CullMetricExtractor.analyze(cgImage: checker)
+        let m2 = await CullMetricExtractor.analyze(cgImage: checker)
+        XCTAssertGreaterThan(m1.contrastScore, 0.7)
+        XCTAssertFalse(m1.visualSignature.isEmpty)
+        XCTAssertFalse(m1.featureVector.isEmpty)
+        XCTAssertGreaterThan(BurstGrouper.cosineSimilarity(m1.visualSignature, m2.visualSignature), 0.99)
+        XCTAssertLessThan(BurstGrouper.cosineSimilarity(m1.visualSignature, mDark.visualSignature), 0.95)
+    }
 }

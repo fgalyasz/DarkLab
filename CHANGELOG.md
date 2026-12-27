@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.9.0 - 2026-12-27
+
+- **AI Photo Culling for Selected Photos with Strict & Permissive Modes (`FR-463`–`FR-466`, `ADR-231`):**
+  - Added `CullStrictnessMode` (`.strict`, `.permissive`), `CullDefectFlag` taxonomy, `CullPolicyThresholds`, `CullDefectEvaluator`, and `CullSummary` in `DarkLabCore`.
+  - **Strict Mode:** Filters out every photo with quality defects (blur, closed eyes, under/overexposure, low contrast, poor framing, poor face quality, low composite score) or non-winning duplicates; rejects all members of a similarity group if none pass strict quality.
+  - **Permissive Mode:** Keeps usable photos with minor/borderline warnings (rejecting only severely unusable outliers) while **strictly keeping only the single best photo per identical/near-identical similarity group**.
+  - Upgraded `BurstGrouper.groupSimilar` for time-independent duplicate clustering and `CullMetricExtractor` (`DarkLabAI`) with `VNDetectFaceCaptureQualityRequest`, histogram clipping/contrast metrics, 128-bin pooled `VNGenerateImageFeaturePrintRequest` embeddings, and 64-dim 4×4 spatial RGBL `visualSignature`.
+  - Upgraded `StudioViewModel`, `SmartCullSheet`, `LibraryGridView`, and `Library` menu (`⇧⌘K`) with selected-photos default scope, cached instant `Strict` ↔ `Permissive` re-ranking, live Cull Results Bar (`All` / `Kept` / `Filtered Out`), `BEST` / `KEEP` / `REJECT` badges, and non-destructive selection actions.
+
 ## 2.8.0 - 2026-12-27
 
 - **Photomator-Style Floating Histogram HUD Window (`FR-460`–`FR-462`, `ADR-230`):**
