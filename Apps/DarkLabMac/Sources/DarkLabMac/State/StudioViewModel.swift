@@ -129,6 +129,22 @@ public final class StudioViewModel {
         }
     }
 
+    public var developFilmstripHeight: Double {
+        didSet {
+            let clamped = DevelopFilmstripMath.clampHeight(developFilmstripHeight)
+            if clamped != developFilmstripHeight { developFilmstripHeight = clamped }
+            UserDefaults.standard.set(clamped, forKey: Self.developFilmstripHeightKey)
+        }
+    }
+
+    public var libraryColumnsPerRow: Int {
+        didSet {
+            let clamped = LibraryGridLayoutMath.clampColumns(libraryColumnsPerRow)
+            if clamped != libraryColumnsPerRow { libraryColumnsPerRow = clamped }
+            UserDefaults.standard.set(clamped, forKey: Self.libraryColumnsKey)
+        }
+    }
+
     public var userPresets: [UserPreset] = []
     public var activePresetId: UUID?
     public var presetBaseRecipe: EditRecipe?
@@ -139,12 +155,16 @@ public final class StudioViewModel {
 
     private let presetStore: UserPresetStore
     private let editHistoryStore: EditHistoryStore?
+    private let libraryChangeObserver: PhotoLibraryChangeObserving
     private static let savePreferenceKey = "darklab.v2.savePreference"
+    private static let developFilmstripHeightKey = "darklab.v2.developFilmstripHeight"
+    private static let libraryColumnsKey = "darklab.v2.libraryColumnsPerRow"
 
     private var activeSession: LoadedEditingSession?
     private let photoRepo: PhotoLibraryProviding
     private var loadingThumbnailIds: Set<String> = []
     private var histogramTask: Task<Void, Never>?
+    private var libraryRefreshDebounceTask: Task<Void, Never>?
     private var historyDebounceTask: Task<Void, Never>?
     private var pendingHistoryAssetId: String?
     private var pendingHistoryLabel: String?
@@ -155,14 +175,25 @@ public final class StudioViewModel {
     public init(
         photoRepo: PhotoLibraryProviding = PhotoLibraryRepository.shared,
         presetStore: UserPresetStore = UserPresetStore(),
-        editHistoryStore: EditHistoryStore? = try? EditHistoryStore()
+        editHistoryStore: EditHistoryStore? = try? EditHistoryStore(),
+        libraryChangeObserver: PhotoLibraryChangeObserving = PhotoLibraryChangeMonitor(),
+        screenLogicalWidth: Double? = nil
     ) {
         self.photoRepo = photoRepo
         self.presetStore = presetStore
         self.editHistoryStore = editHistoryStore
+        self.libraryChangeObserver = libraryChangeObserver
         let rawPref = UserDefaults.standard.string(forKey: Self.savePreferenceKey) ?? ""
         self.savePreference = SavePreference(rawValue: rawPref) ?? .ask
+        let savedFilmstrip = UserDefaults.standard.object(forKey: Self.developFilmstripHeightKey) as? Double
+        self.developFilmstripHeight = DevelopFilmstripMath.clampHeight(savedFilmstrip ?? DevelopFilmstripMath.defaultHeight)
+        let savedCols = UserDefaults.standard.object(forKey: Self.libraryColumnsKey) as? Int
+        let width = screenLogicalWidth ?? Double(NSScreen.main?.frame.width ?? 1728)
+        self.libraryColumnsPerRow = LibraryGridLayoutMath.clampColumns(savedCols ?? LibraryGridLayoutMath.defaultColumnsPerRow(screenLogicalWidth: width))
         self.localFolders = BookmarkStore.restoreFolders()
+        self.libraryChangeObserver.onLibraryChanged = { [weak self] in
+            Task { @MainActor in self?.scheduleApplePhotosRefresh() }
+        }
     }
 
     public var activeAsset: PhotoAssetItem? {
@@ -210,6 +241,7 @@ public final class StudioViewModel {
         loadUserPresets()
         permissionState = photoRepo.authorizationState()
         if permissionState == .authorized || permissionState == .limited {
+            libraryChangeObserver.start()
             collections = await photoRepo.fetchCollections()
             if let recents = collections.first {
                 await selectSource(.applePhotos(collectionId: recents.id, title: recents.title))
@@ -222,11 +254,73 @@ public final class StudioViewModel {
     public func requestPhotosPermission() async {
         permissionState = await photoRepo.requestAuthorization()
         if permissionState == .authorized || permissionState == .limited {
+            libraryChangeObserver.start()
             collections = await photoRepo.fetchCollections()
             if let recents = collections.first {
                 await selectSource(.applePhotos(collectionId: recents.id, title: recents.title))
             }
         }
+    }
+
+    public func scheduleApplePhotosRefresh() {
+        libraryRefreshDebounceTask?.cancel()
+        libraryRefreshDebounceTask = Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            await refreshActiveApplePhotosSource()
+        }
+    }
+
+    public func refreshActiveApplePhotosSource() async {
+        guard case .applePhotos(let cid, _) = activeSource,
+              permissionState == .authorized || permissionState == .limited else { return }
+        let newCollections = await photoRepo.fetchCollections()
+        let newAssets = await photoRepo.fetchAssets(in: cid)
+        if newCollections != collections { collections = newCollections }
+        guard newAssets != assets else { return }
+        evictStaleThumbnails(oldAssets: assets, newAssets: newAssets)
+        assets = newAssets
+        reconcileSelectionAfterRefresh(newAssets: newAssets)
+    }
+
+    private func evictStaleThumbnails(oldAssets: [PhotoAssetItem], newAssets: [PhotoAssetItem]) {
+        let newById = Dictionary(uniqueKeysWithValues: newAssets.map { ($0.id, $0) })
+        for old in oldAssets {
+            if let updated = newById[old.id], updated.modificationDate == old.modificationDate { continue }
+            thumbnails.removeValue(forKey: old.id)
+        }
+    }
+
+    private func reconcileSelectionAfterRefresh(newAssets: [PhotoAssetItem]) {
+        let validIds = Set(newAssets.map(\.id))
+        if let active = activeAssetId, !validIds.contains(active) {
+            activeAssetId = newAssets.first?.id
+            loadedAssetId = nil
+        } else if activeAssetId == nil {
+            activeAssetId = newAssets.first?.id
+        }
+        let filtered = selectedAssetIds.intersection(validIds)
+        selectedAssetIds = filtered.isEmpty ? (activeAssetId.map { [$0] } ?? []) : filtered
+    }
+
+    public func setDevelopFilmstripHeight(_ height: Double) {
+        developFilmstripHeight = DevelopFilmstripMath.clampHeight(height)
+    }
+
+    public func resetDevelopFilmstripHeight() {
+        developFilmstripHeight = DevelopFilmstripMath.defaultHeight
+    }
+
+    public func setLibraryColumnsPerRow(_ columns: Int) {
+        libraryColumnsPerRow = LibraryGridLayoutMath.clampColumns(columns)
+    }
+
+    public func increaseLibraryThumbnailSize() {
+        setLibraryColumnsPerRow(libraryColumnsPerRow - 1)
+    }
+
+    public func decreaseLibraryThumbnailSize() {
+        setLibraryColumnsPerRow(libraryColumnsPerRow + 1)
     }
 
     public func openLocalFolderPanel() async {

@@ -1,10 +1,19 @@
 import AppKit
 import DarkLabAI
 import DarkLabCore
+import DarkLabPhotos
 import DarkLabRender
 import DarkLabTether
 import Metal
 import SwiftUI
+
+private struct NoopVerifyPhotoRepo: DarkLabPhotos.PhotoLibraryProviding {
+    func authorizationState() -> PhotoPermissionState { .notDetermined }
+    func requestAuthorization() async -> PhotoPermissionState { .denied }
+    func fetchCollections() async -> [PhotoCollectionItem] { [] }
+    func fetchAssets(in collectionId: String) async -> [PhotoAssetItem] { [] }
+    func loadThumbnail(for assetId: String, targetSize: CGSize) async -> CGImage? { nil }
+}
 
 @main
 struct DarkLabMacApp: App {
@@ -39,6 +48,13 @@ struct DarkLabMacApp: App {
            idx + 1 < CommandLine.arguments.count {
             MainActor.assumeIsolated {
                 Self.runStraightenVerify(outPath: URL(fileURLWithPath: CommandLine.arguments[idx + 1]))
+            }
+            exit(0)
+        }
+        if let idx = CommandLine.arguments.firstIndex(of: "--ui-verify"),
+           idx + 1 < CommandLine.arguments.count {
+            MainActor.assumeIsolated {
+                Self.runUIVerify(outDir: URL(fileURLWithPath: CommandLine.arguments[idx + 1]))
             }
             exit(0)
         }
@@ -138,6 +154,53 @@ struct DarkLabMacApp: App {
         guard let cg = renderer.cgImage else { exit(1) }
         try? PrintExporter.export(CIImage(cgImage: cg), recipe: .identity, format: .png, to: outPath)
         print("STRAIGHTEN_VERIFY_OK path=\(outPath.path)")
+    }
+
+    @MainActor
+    private static func runUIVerify(outDir: URL) {
+        try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        let vm = StudioViewModel(photoRepo: NoopVerifyPhotoRepo(), editHistoryStore: nil, screenLogicalWidth: 1728)
+        let demo = SampleShootGenerator.ensureDemoShoot()
+        vm.assets = demo + demo
+        vm.activeAssetId = demo.first?.id
+        for (i, step) in ["Exposure", "Contrast", "Shadows", "Highlights", "WB Temp", "Clarity", "Vibrance", "Straighten", "Grain", "Vignette", "Tone Curve"].enumerated() {
+            var r = vm.activeRecipe
+            r.tone.exposure = Double(i + 1) * 0.1
+            vm.updateRecipe(r, label: step, detail: String(format: "%+.1f", r.tone.exposure), recordHistoryNow: true)
+        }
+        vm.lastAutoSavedAt = Date()
+        renderPNG(HistogramOverlayView(histogram: sampleHistogram(), sampledRGB: (40, 37, 31)), size: CGSize(width: 240, height: 120), to: outDir.appendingPathComponent("histogram.png"))
+        renderPNG(ActionHistoryPanelView(vm: vm), size: CGSize(width: 204, height: 520), to: outDir.appendingPathComponent("history_panel.png"))
+        vm.setLibraryColumnsPerRow(5)
+        renderPNG(LibraryGridView(vm: vm), size: CGSize(width: 1100, height: 640), to: outDir.appendingPathComponent("library_grid_5.png"))
+        vm.setLibraryColumnsPerRow(10)
+        renderPNG(LibraryGridView(vm: vm), size: CGSize(width: 1500, height: 520), to: outDir.appendingPathComponent("library_grid_10.png"))
+        print("UI_VERIFY_OK dir=\(outDir.path)")
+    }
+
+    @MainActor
+    private static func renderPNG<V: View>(_ view: V, size: CGSize, to url: URL) {
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).preferredColorScheme(.dark))
+        host.appearance = NSAppearance(named: .darkAqua)
+        host.frame = CGRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        guard let cg = rep.cgImage else { return }
+        try? PrintExporter.export(CIImage(cgImage: cg), recipe: .identity, format: .png, to: url)
+    }
+
+    private static func sampleHistogram() -> RGBHistogram {
+        var r = [Int](repeating: 0, count: 256)
+        var g = [Int](repeating: 0, count: 256)
+        var b = [Int](repeating: 0, count: 256)
+        for i in 0..<256 {
+            let x = Double(i) / 255.0
+            r[i] = Int(800 * exp(-pow((x - 0.68) / 0.14, 2)))
+            g[i] = Int(720 * exp(-pow((x - 0.56) / 0.16, 2)))
+            b[i] = Int(640 * exp(-pow((x - 0.30) / 0.18, 2)) + 360 * exp(-pow((x - 0.64) / 0.12, 2)))
+        }
+        return RGBHistogram(red: r, green: g, blue: b, luminance: g, shadowClippedRatio: 0, highlightClippedRatio: 0, meanRed: 40, meanGreen: 37, meanBlue: 31)
     }
 
     var body: some Scene {

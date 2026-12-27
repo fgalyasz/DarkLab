@@ -4,30 +4,39 @@ import SwiftUI
 
 public struct LibraryGridView: View {
     @Bindable var vm: StudioViewModel
-    private let columns = [GridItem(.adaptive(minimum: 170, maximum: 230), spacing: 14)]
 
     public init(vm: StudioViewModel) {
         self.vm = vm
+    }
+
+    private var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 12), count: vm.libraryColumnsPerRow)
     }
 
     public var body: some View {
         VStack(spacing: 0) {
             aiMagicToolbar
             Divider()
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 14) {
-                    ForEach(vm.assets) { asset in
-                        assetCard(asset)
+            GeometryReader { geo in
+                let thumbHeight = LibraryGridLayoutMath.thumbnailHeight(
+                    containerWidth: geo.size.width,
+                    columns: vm.libraryColumnsPerRow
+                )
+                ScrollView {
+                    LazyVGrid(columns: gridColumns, spacing: 12) {
+                        ForEach(vm.assets) { asset in
+                            assetCard(asset, thumbHeight: thumbHeight)
+                        }
                     }
+                    .padding(16)
                 }
-                .padding(16)
             }
         }
         .background(Color(red: 0.086, green: 0.086, blue: 0.098))
     }
 
     private var aiMagicToolbar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Button { vm.showSmartCullSheet = true } label: {
                 Label("AI Cull", systemImage: "checkmark.circle.badge.questionmark")
             }
@@ -46,10 +55,18 @@ public struct LibraryGridView: View {
             Button { vm.showPrintExportSheet = true } label: {
                 Label("A4/A3 Print & Upscale", systemImage: "printer")
             }
-            Spacer()
+            Spacer(minLength: 8)
+            thumbnailSizeControls
+            if case .applePhotos = vm.activeSource {
+                Button { Task { await vm.refreshActiveApplePhotosSource() } } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .help("Refresh Apple Photos")
+            }
             Text("\(vm.selectedAssets.count) selected")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
@@ -58,13 +75,46 @@ public struct LibraryGridView: View {
         .background(Color(red: 0.12, green: 0.12, blue: 0.14))
     }
 
-    private func assetCard(_ asset: PhotoAssetItem) -> some View {
+    private var thumbnailSizeControls: some View {
+        HStack(spacing: 4) {
+            Button { vm.decreaseLibraryThumbnailSize() } label: {
+                Image(systemName: "minus")
+            }
+            .disabled(vm.libraryColumnsPerRow >= LibraryGridLayoutMath.maxColumns)
+            .help("Smaller Thumbnails")
+
+            Slider(
+                value: Binding(
+                    get: { LibraryGridLayoutMath.sliderValue(forColumns: vm.libraryColumnsPerRow) },
+                    set: { vm.setLibraryColumnsPerRow(LibraryGridLayoutMath.columns(forSliderValue: $0)) }
+                ),
+                in: Double(LibraryGridLayoutMath.minColumns)...Double(LibraryGridLayoutMath.maxColumns),
+                step: 1
+            )
+            .frame(width: 96)
+            .controlSize(.mini)
+
+            Button { vm.increaseLibraryThumbnailSize() } label: {
+                Image(systemName: "plus")
+            }
+            .disabled(vm.libraryColumnsPerRow <= LibraryGridLayoutMath.minColumns)
+            .help("Larger Thumbnails")
+
+            Text("\(vm.libraryColumnsPerRow)/row")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 40, alignment: .trailing)
+        }
+    }
+
+    private func assetCard(_ asset: PhotoAssetItem, thumbHeight: Double) -> some View {
         let isSelected = vm.selectedAssetIds.contains(asset.id)
         let cull = vm.cullResultsByAssetId[asset.id]
-        return VStack(alignment: .leading, spacing: 6) {
+        let compact = vm.libraryColumnsPerRow >= 9
+        return VStack(alignment: .leading, spacing: compact ? 4 : 6) {
             ZStack(alignment: .topTrailing) {
                 Color.white.opacity(0.05)
-                    .frame(height: 155)
+                    .frame(height: thumbHeight)
                     .overlay {
                         thumbnailImage(for: asset)
                     }
@@ -74,11 +124,11 @@ public struct LibraryGridView: View {
                     if asset.isProRAW { badge("RAW", color: .orange) }
                     if let cull { badge(cull.decision.rawValue.uppercased(), color: cullColor(cull.decision)) }
                 }
-                .padding(6)
+                .padding(compact ? 4 : 6)
             }
             HStack {
                 Text(displayLabel(for: asset))
-                    .font(.caption)
+                    .font(compact ? .caption2 : .caption)
                     .lineLimit(1)
                 Spacer()
                 if vm.recipesByAssetId[asset.id] != nil && vm.recipesByAssetId[asset.id] != .identity {
@@ -88,7 +138,7 @@ public struct LibraryGridView: View {
                 }
             }
         }
-        .padding(8)
+        .padding(compact ? 5 : 8)
         .background(isSelected ? Color.accentColor.opacity(0.22) : Color(red: 0.13, green: 0.13, blue: 0.15))
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(isSelected ? Color(red: 0.83, green: 0.64, blue: 0.35) : .white.opacity(0.08), lineWidth: isSelected ? 2 : 1))

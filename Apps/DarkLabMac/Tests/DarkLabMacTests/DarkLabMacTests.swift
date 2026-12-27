@@ -7,6 +7,25 @@ import SwiftUI
 import XCTest
 @testable import DarkLabMac
 
+private final class MutableMockPhotoLibrary: PhotoLibraryProviding, @unchecked Sendable {
+    var auth: PhotoPermissionState = .authorized
+    var collections: [PhotoCollectionItem] = [PhotoCollectionItem(id: "recents", title: "Recents", kind: .recents, assetCount: 1)]
+    var assetsByCollection: [String: [PhotoAssetItem]] = ["recents": [PhotoAssetItem(id: "a1", filename: "IMG_001.HEIC")]]
+    func authorizationState() -> PhotoPermissionState { auth }
+    func requestAuthorization() async -> PhotoPermissionState { auth }
+    func fetchCollections() async -> [PhotoCollectionItem] { collections }
+    func fetchAssets(in collectionId: String) async -> [PhotoAssetItem] { assetsByCollection[collectionId] ?? [] }
+    func loadThumbnail(for assetId: String, targetSize: CGSize) async -> CGImage? { nil }
+}
+
+private final class MockLibraryChangeObserver: PhotoLibraryChangeObserving, @unchecked Sendable {
+    var onLibraryChanged: (@Sendable () -> Void)?
+    private(set) var started = false
+    func start() { started = true }
+    func stop() { started = false }
+    func trigger() { onLibraryChanged?() }
+}
+
 private struct MockPhotoLibrary: PhotoLibraryProviding {
     func authorizationState() -> PhotoPermissionState { .notDetermined }
     func requestAuthorization() async -> PhotoPermissionState { .denied }
@@ -713,5 +732,60 @@ final class DarkLabMacTests: XCTestCase {
         let cg = try XCTUnwrap(renderer.cgImage)
         XCTAssertGreaterThan(cg.width, 200)
         XCTAssertGreaterThan(cg.height, 80)
+    }
+
+    @MainActor
+    func testLibraryColumnsFirstLaunchFilmstripResizeAndLiveApplePhotosRefresh() async throws {
+        let defaults = UserDefaults.standard
+        let colsKey = "darklab.v2.libraryColumnsPerRow"
+        let filmKey = "darklab.v2.developFilmstripHeight"
+        let prevCols = defaults.object(forKey: colsKey)
+        let prevFilm = defaults.object(forKey: filmKey)
+        defer {
+            if let prevCols { defaults.set(prevCols, forKey: colsKey) } else { defaults.removeObject(forKey: colsKey) }
+            if let prevFilm { defaults.set(prevFilm, forKey: filmKey) } else { defaults.removeObject(forKey: filmKey) }
+        }
+        defaults.removeObject(forKey: colsKey)
+        defaults.removeObject(forKey: filmKey)
+
+        let vmSmall = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil, screenLogicalWidth: 1728)
+        XCTAssertEqual(vmSmall.libraryColumnsPerRow, 5)
+        XCTAssertEqual(vmSmall.developFilmstripHeight, DevelopFilmstripMath.defaultHeight, accuracy: 0.1)
+
+        defaults.removeObject(forKey: colsKey)
+        let vmWide = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil, screenLogicalWidth: 5120)
+        XCTAssertEqual(vmWide.libraryColumnsPerRow, 10)
+
+        vmWide.increaseLibraryThumbnailSize()
+        XCTAssertEqual(vmWide.libraryColumnsPerRow, 9)
+        vmWide.decreaseLibraryThumbnailSize()
+        XCTAssertEqual(vmWide.libraryColumnsPerRow, 10)
+
+        vmWide.setDevelopFilmstripHeight(160)
+        XCTAssertEqual(vmWide.developFilmstripHeight, 160, accuracy: 0.1)
+        vmWide.resetDevelopFilmstripHeight()
+        XCTAssertEqual(vmWide.developFilmstripHeight, DevelopFilmstripMath.defaultHeight, accuracy: 0.1)
+
+        let repo = MutableMockPhotoLibrary()
+        let observer = MockLibraryChangeObserver()
+        let vmSync = StudioViewModel(photoRepo: repo, editHistoryStore: nil, libraryChangeObserver: observer, screenLogicalWidth: 1728)
+        await vmSync.bootstrap()
+        XCTAssertTrue(observer.started)
+        XCTAssertEqual(vmSync.assets.map(\.id), ["a1"])
+
+        var edited = vmSync.activeRecipe
+        edited.tone.exposure = 0.75
+        vmSync.updateRecipe(edited, label: "Exposure", recordHistoryNow: true)
+
+        repo.assetsByCollection["recents"] = [
+            PhotoAssetItem(id: "a2", filename: "IMG_002.HEIC"),
+            PhotoAssetItem(id: "a1", filename: "IMG_001.HEIC")
+        ]
+        repo.collections = [PhotoCollectionItem(id: "recents", title: "Recents", kind: .recents, assetCount: 2)]
+        await vmSync.refreshActiveApplePhotosSource()
+
+        XCTAssertEqual(vmSync.assets.map(\.id), ["a2", "a1"])
+        XCTAssertEqual(vmSync.activeAssetId, "a1")
+        XCTAssertEqual(vmSync.activeRecipe.tone.exposure, 0.75, accuracy: 0.001)
     }
 }

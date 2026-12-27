@@ -2,6 +2,12 @@
 
 ## 2.7.0 - 2026-12-27
 
+- **History Header & Highlight, Resizable Develop Filmstrip, Photos Grid Sizing & Live Apple Photos Sync (`FR-453`, `FR-456`–`FR-459`, `ADR-229`):**
+  - Redesigned `ActionHistoryPanelView` with a clean two-row header (no `"History"` wrapping or `"Original"` truncation), warm amber/gold active row highlight, and automatic scroll to `EditHistoryStack.activeEntryId`.
+  - Added a draggable resize handle (`56–240 pt`, double-click reset, persisted in `UserDefaults`) above the Develop bottom filmstrip with dynamically scaled 4:3 thumbnails (`DevelopFilmstripMath`).
+  - Added Photos grid thumbnail size controls (`-`, slider, `+`, persisted `2–12` columns) and screen-resolution-aware first-launch defaults (`5` columns `< 2560 pt`, `10` columns `>= 2560 pt`) via `LibraryGridLayoutMath`.
+  - Wired `PhotoLibraryChangeObserving` (`PHPhotoLibraryChangeObserver`), app-activation refresh, and 15s polling safety net into `StudioViewModel` for live, non-disruptive Apple Photos grid updates.
+
 - **Adobe/Photomator Zoom Parity, Photomator RGB Histogram & Straighten Alignment (`FR-452`, `FR-454`, `FR-455`, `ADR-226`–`ADR-228`):**
   - Updated `CanvasViewportMath` and `StudioViewModel` so `100%` zoom maps 1 original image pixel to 1 physical screen pixel using original logical pixel dimensions and display `backingScale`, added standard zoom stops (`6.25%`–`800%`), and promoted rendering to full-resolution `activeOriginalCI` when zoomed beyond preview scale.
   - Added `HistogramCurveMath` (`DarkLabCore`) and updated `HistogramCalculator` + `HistogramOverlayView` to render Photomator-style RGB curves with shared-peak normalization, neutral gray triple-overlap base, translucent R/G/B fills, stroked contours, and a live `R: G: B:` hovered/mean pixel readout bar.
