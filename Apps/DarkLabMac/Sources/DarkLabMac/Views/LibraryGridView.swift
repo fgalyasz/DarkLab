@@ -16,6 +16,10 @@ public struct LibraryGridView: View {
     public var body: some View {
         VStack(spacing: 0) {
             aiMagicToolbar
+            if !vm.cullResultsByAssetId.isEmpty {
+                Divider()
+                cullResultsBar
+            }
             Divider()
             GeometryReader { geo in
                 let thumbHeight = LibraryGridLayoutMath.thumbnailHeight(
@@ -24,7 +28,7 @@ public struct LibraryGridView: View {
                 )
                 ScrollView {
                     LazyVGrid(columns: gridColumns, spacing: 12) {
-                        ForEach(vm.assets) { asset in
+                        ForEach(vm.filteredLibraryAssets) { asset in
                             assetCard(asset, thumbHeight: thumbHeight)
                         }
                     }
@@ -38,7 +42,8 @@ public struct LibraryGridView: View {
     private var aiMagicToolbar: some View {
         HStack(spacing: 8) {
             Button { vm.showSmartCullSheet = true } label: {
-                Label("AI Cull", systemImage: "checkmark.circle.badge.questionmark")
+                let selCount = vm.cullTargetAssetsForSelection.count
+                Label(selCount >= 2 ? "AI Cull (\(selCount))" : "AI Cull", systemImage: "checkmark.circle.badge.questionmark")
             }
             Button { Task { await vm.runAIAutoDevelopOnSelection() } } label: {
                 Label("AI Auto-Develop", systemImage: "wand.and.stars")
@@ -107,6 +112,44 @@ public struct LibraryGridView: View {
         }
     }
 
+    private var cullResultsBar: some View {
+        let summary = vm.cullSummary
+        return HStack(spacing: 10) {
+            Text("AI Cull").font(.caption.bold()).foregroundStyle(.secondary)
+            Picker("Mode", selection: Binding(
+                get: { vm.cullStrictnessMode },
+                set: { vm.rerankCachedCull(mode: $0) }
+            )) {
+                ForEach(CullStrictnessMode.allCases, id: \.self) { m in
+                    Text(m.title).tag(m)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 170)
+
+            Picker("Filter", selection: $vm.libraryCullFilter) {
+                Text("All (\(summary.totalCount))").tag(LibraryCullFilter.all)
+                Text("Kept (\(summary.keptCount))").tag(LibraryCullFilter.kept)
+                Text("Filtered Out (\(summary.rejectedCount))").tag(LibraryCullFilter.rejected)
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 280)
+
+            Spacer(minLength: 8)
+            Button("Select Kept") { vm.selectCulledDecision(.keep) }
+                .disabled(summary.keptCount == 0)
+            Button("Select Rejected") { vm.selectCulledDecision(.reject) }
+                .disabled(summary.rejectedCount == 0)
+            Button { vm.clearCullResults() } label: { Image(systemName: "xmark.circle") }
+                .help("Clear AI Cull Results")
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(Color(red: 0.105, green: 0.105, blue: 0.125))
+    }
+
     private func assetCard(_ asset: PhotoAssetItem, thumbHeight: Double) -> some View {
         let isSelected = vm.selectedAssetIds.contains(asset.id)
         let cull = vm.cullResultsByAssetId[asset.id]
@@ -117,11 +160,13 @@ public struct LibraryGridView: View {
                     .frame(height: thumbHeight)
                     .overlay {
                         thumbnailImage(for: asset)
+                            .opacity(cull?.decision == .reject ? 0.52 : 1.0)
                     }
                     .clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 HStack(spacing: 4) {
                     if asset.isProRAW { badge("RAW", color: .orange) }
+                    if let cull, cull.groupSize > 1, cull.isBurstWinner { badge("BEST", color: .orange) }
                     if let cull { badge(cull.decision.rawValue.uppercased(), color: cullColor(cull.decision)) }
                 }
                 .padding(compact ? 4 : 6)
@@ -136,6 +181,13 @@ public struct LibraryGridView: View {
                         .font(.caption2)
                         .foregroundStyle(Color(red: 0.83, green: 0.64, blue: 0.35))
                 }
+            }
+            if !compact, let reason = cull?.defectReason {
+                Text(reason).font(.caption2).foregroundStyle(.red).lineLimit(1)
+            } else if !compact, let warn = cull?.warningFlags.first?.label {
+                Text(warn).font(.caption2).foregroundStyle(.orange).lineLimit(1)
+            } else if !compact, cull != nil {
+                Text("Clean").font(.caption2).foregroundStyle(.green).lineLimit(1)
             }
         }
         .padding(compact ? 5 : 8)

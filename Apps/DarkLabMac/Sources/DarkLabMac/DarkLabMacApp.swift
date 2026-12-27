@@ -183,7 +183,30 @@ struct DarkLabMacApp: App {
         renderPNG(LibraryGridView(vm: vm), size: CGSize(width: 1100, height: 640), to: outDir.appendingPathComponent("library_grid_5.png"))
         vm.setLibraryColumnsPerRow(10)
         renderPNG(LibraryGridView(vm: vm), size: CGSize(width: 1500, height: 520), to: outDir.appendingPathComponent("library_grid_10.png"))
+        seedUIVerifyCullData(vm: vm, demo: demo)
+        renderPNG(SmartCullSheet(vm: vm), size: CGSize(width: 760, height: 560), to: outDir.appendingPathComponent("smart_cull_strict.png"))
+        vm.rerankCachedCull(mode: .permissive)
+        renderPNG(SmartCullSheet(vm: vm), size: CGSize(width: 760, height: 560), to: outDir.appendingPathComponent("smart_cull_permissive.png"))
+        vm.setLibraryColumnsPerRow(5)
+        renderPNG(LibraryGridView(vm: vm), size: CGSize(width: 1100, height: 640), to: outDir.appendingPathComponent("library_grid_culled.png"))
         print("UI_VERIFY_OK dir=\(outDir.path)")
+    }
+
+    @MainActor
+    private static func seedUIVerifyCullData(vm: StudioViewModel, demo: [PhotoAssetItem]) {
+        guard demo.count >= 5 else { return }
+        vm.assets = Array(demo.prefix(5))
+        vm.selectedAssetIds = Set(vm.assets.map(\.id))
+        let now = Date()
+        let inputs = [
+            CullInput(id: demo[0].id, captureDate: now, metrics: PhotoQualityMetrics(sharpnessScore: 0.90, exposureScore: 0.88, framingScore: 0.85, featureVector: [1, 0, 0], contrastScore: 0.78)),
+            CullInput(id: demo[1].id, captureDate: now.addingTimeInterval(0.4), metrics: PhotoQualityMetrics(sharpnessScore: 0.72, exposureScore: 0.85, framingScore: 0.82, featureVector: [0.99, 0.04, 0], contrastScore: 0.72)),
+            CullInput(id: demo[2].id, captureDate: now.addingTimeInterval(30), metrics: PhotoQualityMetrics(sharpnessScore: 0.18, exposureScore: 0.80, framingScore: 0.75, featureVector: [0, 1, 0], contrastScore: 0.50)),
+            CullInput(id: demo[3].id, captureDate: now.addingTimeInterval(60), metrics: PhotoQualityMetrics(sharpnessScore: 0.78, faceCount: 1, eyesOpenScore: 0.25, exposureScore: 0.82, framingScore: 0.80, featureVector: [0, 0, 1], faceQualityScore: 0.75)),
+            CullInput(id: demo[4].id, captureDate: now.addingTimeInterval(90), metrics: PhotoQualityMetrics(sharpnessScore: 0.34, exposureScore: 0.75, framingScore: 0.72, featureVector: [0.3, 0.7, 0.6], contrastScore: 0.55))
+        ]
+        let ranked = CullScorer.rank(inputs, mode: .strict)
+        vm.applyCullResults(ranked, mode: .strict, analyzedInputs: inputs, replaceExisting: true)
     }
 
     @MainActor
@@ -218,6 +241,20 @@ struct DarkLabMacApp: App {
                 .frame(minWidth: 1080, minHeight: 720)
         }
         .commands {
+            CommandMenu("Library") {
+                Button("AI Cull Selected Photos…") { vm.showSmartCullSheet = true }
+                    .keyboardShortcut("k", modifiers: [.command, .shift])
+                Divider()
+                Button("Show All Photos") { vm.libraryCullFilter = .all }
+                    .disabled(vm.cullResultsByAssetId.isEmpty)
+                Button("Show Kept Photos") { vm.libraryCullFilter = .kept }
+                    .disabled(vm.cullResultsByAssetId.isEmpty)
+                Button("Show Filtered Out Photos") { vm.libraryCullFilter = .rejected }
+                    .disabled(vm.cullResultsByAssetId.isEmpty)
+                Divider()
+                Button("Clear AI Cull Results") { vm.clearCullResults() }
+                    .disabled(vm.cullResultsByAssetId.isEmpty)
+            }
             CommandMenu("Develop") {
                 Button("Straighten Tool") { vm.isStraightenMode.toggle() }
                     .keyboardShortcut("l", modifiers: [])

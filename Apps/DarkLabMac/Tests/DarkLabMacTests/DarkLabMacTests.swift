@@ -855,4 +855,65 @@ final class DarkLabMacTests: XCTestCase {
         controller.close()
         XCTAssertNil(controller.panel)
     }
+
+    @MainActor
+    func testSmartCullSelectionScopeInstantModeSwitchingAndFiltering() async {
+        UserDefaults.standard.removeObject(forKey: "darklab.v2.cullStrictnessMode")
+        defer { UserDefaults.standard.removeObject(forKey: "darklab.v2.cullStrictnessMode") }
+
+        let vm = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
+        await vm.bootstrap()
+        XCTAssertGreaterThanOrEqual(vm.assets.count, 4)
+
+        let selected = Array(vm.assets.prefix(4))
+        vm.selectedAssetIds = Set(selected.map(\.id))
+        XCTAssertEqual(vm.cullTargetAssetsForSelection.count, 4)
+
+        let now = Date()
+        let inputs = [
+            CullInput(id: selected[0].id, captureDate: now, metrics: PhotoQualityMetrics(sharpnessScore: 0.90, exposureScore: 0.88, framingScore: 0.85, featureVector: [1, 0, 0], contrastScore: 0.78)),
+            CullInput(id: selected[1].id, captureDate: now.addingTimeInterval(0.5), metrics: PhotoQualityMetrics(sharpnessScore: 0.75, exposureScore: 0.85, framingScore: 0.80, featureVector: [0.99, 0.03, 0], contrastScore: 0.72)),
+            CullInput(id: selected[2].id, captureDate: now.addingTimeInterval(30), metrics: PhotoQualityMetrics(sharpnessScore: 0.30, exposureScore: 0.82, framingScore: 0.76, featureVector: [0, 1, 0], contrastScore: 0.60)),
+            CullInput(id: selected[3].id, captureDate: now.addingTimeInterval(60), metrics: PhotoQualityMetrics(sharpnessScore: 0.08, exposureScore: 0.80, framingScore: 0.75, featureVector: [0, 0, 1], contrastScore: 0.50))
+        ]
+
+        let strict = CullScorer.rank(inputs, mode: .strict)
+        vm.applyCullResults(strict, mode: .strict, analyzedInputs: inputs)
+        XCTAssertEqual(vm.cullStrictnessMode, .strict)
+        XCTAssertEqual(vm.cullSummary.keptCount, 1)
+        XCTAssertEqual(vm.cullSummary.rejectedCount, 3)
+
+        let permissive = vm.rerankCachedCull(mode: .permissive)
+        XCTAssertEqual(permissive.count, 4)
+        XCTAssertEqual(vm.cullStrictnessMode, .permissive)
+        XCTAssertEqual(vm.cullSummary.keptCount, 2)
+        XCTAssertEqual(vm.cullSummary.rejectedCount, 2)
+
+        let vmReloaded = StudioViewModel(photoRepo: MockPhotoLibrary(), editHistoryStore: nil)
+        XCTAssertEqual(vmReloaded.cullStrictnessMode, .permissive)
+
+        vm.libraryCullFilter = .kept
+        XCTAssertEqual(vm.filteredLibraryAssets.count, 2)
+        vm.libraryCullFilter = .rejected
+        XCTAssertEqual(vm.filteredLibraryAssets.count, 2)
+        vm.libraryCullFilter = .all
+        XCTAssertEqual(vm.filteredLibraryAssets.count, vm.assets.count)
+
+        vm.selectCulledDecision(.reject)
+        XCTAssertEqual(vm.selectedAssetIds.count, 2)
+        XCTAssertTrue(vm.selectedAssetIds.contains(selected[1].id))
+        XCTAssertTrue(vm.selectedAssetIds.contains(selected[3].id))
+
+        let sheetHost = NSHostingView(rootView: SmartCullSheet(vm: vm))
+        sheetHost.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(sheetHost.fittingSize.width, 400)
+
+        let gridHost = NSHostingView(rootView: LibraryGridView(vm: vm))
+        gridHost.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(gridHost.fittingSize.width, 200)
+
+        vm.clearCullResults()
+        XCTAssertTrue(vm.cullResultsByAssetId.isEmpty)
+        XCTAssertEqual(vm.libraryCullFilter, .all)
+    }
 }

@@ -48,6 +48,14 @@ public final class StudioViewModel {
     public var historyByAssetId: [String: EditHistoryStack] = [:]
     public var snapshotsByAssetId: [String: [EditSnapshot]] = [:]
     public var cullResultsByAssetId: [String: CullResult] = [:]
+    public var cullAnalyzedInputsByAssetId: [String: CullInput] = [:]
+    public var lastCulledAssetIds: [String] = []
+    public var libraryCullFilter: LibraryCullFilter = .all
+    public var cullStrictnessMode: CullStrictnessMode {
+        didSet {
+            UserDefaults.standard.set(cullStrictnessMode.rawValue, forKey: Self.cullStrictnessModeKey)
+        }
+    }
     public var resolvedMasksByAssetId: [String: [UUID: CIImage]] = [:]
     public var thumbnails: [String: CGImage] = [:]
 
@@ -170,6 +178,7 @@ public final class StudioViewModel {
     private static let showHistogramWindowKey = "darklab.v2.showHistogramWindow"
     private static let histogramOriginXKey = "darklab.v2.floatingHistogramOriginX"
     private static let histogramOriginYKey = "darklab.v2.floatingHistogramOriginY"
+    private static let cullStrictnessModeKey = "darklab.v2.cullStrictnessMode"
 
     private var activeSession: LoadedEditingSession?
     private let photoRepo: PhotoLibraryProviding
@@ -203,6 +212,8 @@ public final class StudioViewModel {
         self.libraryColumnsPerRow = LibraryGridLayoutMath.clampColumns(savedCols ?? LibraryGridLayoutMath.defaultColumnsPerRow(screenLogicalWidth: width))
         let savedHist = UserDefaults.standard.object(forKey: Self.showHistogramWindowKey) as? Bool
         self.showHistogramWindow = savedHist ?? true
+        let rawCullMode = UserDefaults.standard.string(forKey: Self.cullStrictnessModeKey) ?? ""
+        self.cullStrictnessMode = CullStrictnessMode(rawValue: rawCullMode) ?? .strict
         if let hx = UserDefaults.standard.object(forKey: Self.histogramOriginXKey) as? Double,
            let hy = UserDefaults.standard.object(forKey: Self.histogramOriginYKey) as? Double {
             self.floatingHistogramOrigin = FloatingWindowOrigin(x: hx, y: hy)
@@ -252,6 +263,25 @@ public final class StudioViewModel {
 
     public var modifiedAssetIds: [String] {
         assets.filter { (recipesByAssetId[$0.id] ?? .identity) != .identity }.map(\.id)
+    }
+
+    public var cullTargetAssetsForSelection: [PhotoAssetItem] {
+        assets.filter { selectedAssetIds.contains($0.id) }
+    }
+
+    public var filteredLibraryAssets: [PhotoAssetItem] {
+        switch libraryCullFilter {
+        case .all:
+            return assets
+        case .kept:
+            return assets.filter { cullResultsByAssetId[$0.id]?.decision == .keep }
+        case .rejected:
+            return assets.filter { cullResultsByAssetId[$0.id]?.decision == .reject }
+        }
+    }
+
+    public var cullSummary: CullSummary {
+        CullSummary.summarize(Array(cullResultsByAssetId.values))
     }
 
     public func bootstrap() async {
@@ -353,6 +383,7 @@ public final class StudioViewModel {
 
     public func selectSource(_ source: LibrarySourceKind) async {
         activeSource = source
+        clearCullResults()
         isBusy = true
         defer { isBusy = false }
         switch source {
@@ -1424,5 +1455,49 @@ public final class StudioViewModel {
             return MetalKernelLibrary.shared.ciContext.createCGImage(ci, from: ci.extent)
         }
         return await photoRepo.loadOriginalThumbnail(for: asset.id, targetSize: CGSize(width: 1024, height: 1024))
+    }
+
+    public func applyCullResults(
+        _ results: [CullResult],
+        mode: CullStrictnessMode,
+        analyzedInputs: [CullInput] = [],
+        replaceExisting: Bool = true
+    ) {
+        for input in analyzedInputs { cullAnalyzedInputsByAssetId[input.id] = input }
+        if replaceExisting { cullResultsByAssetId.removeAll() }
+        for r in results { cullResultsByAssetId[r.id] = r }
+        lastCulledAssetIds = results.map(\.id)
+        cullStrictnessMode = mode
+        updateCullStatusBanner(mode: mode)
+    }
+
+    @discardableResult
+    public func rerankCachedCull(mode: CullStrictnessMode, weights: CullWeights = CullWeights()) -> [CullResult] {
+        cullStrictnessMode = mode
+        let targetIds = lastCulledAssetIds.isEmpty ? Array(cullResultsByAssetId.keys) : lastCulledAssetIds
+        let inputs = targetIds.compactMap { cullAnalyzedInputsByAssetId[$0] }
+        guard !inputs.isEmpty else { return [] }
+        let ranked = CullScorer.rank(inputs, mode: mode, weights: weights)
+        for r in ranked { cullResultsByAssetId[r.id] = r }
+        updateCullStatusBanner(mode: mode)
+        return ranked
+    }
+
+    public func selectCulledDecision(_ decision: CullDecision) {
+        let matching = assets.filter { cullResultsByAssetId[$0.id]?.decision == decision }.map(\.id)
+        guard !matching.isEmpty else { return }
+        selectedAssetIds = Set(matching)
+        activeAssetId = matching.first
+    }
+
+    public func clearCullResults() {
+        cullResultsByAssetId.removeAll()
+        lastCulledAssetIds.removeAll()
+        libraryCullFilter = .all
+    }
+
+    private func updateCullStatusBanner(mode: CullStrictnessMode) {
+        let s = cullSummary
+        statusBanner = "AI Cull (\(mode.title)): kept \(s.keptCount) of \(s.totalCount), filtered out \(s.rejectedCount)"
     }
 }
