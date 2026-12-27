@@ -1,8 +1,15 @@
 import Foundation
 @preconcurrency import Photos
 
-public final class PhotoLibraryChangeMonitor: NSObject, PHPhotoLibraryChangeObserver, @unchecked Sendable {
+public protocol PhotoLibraryChangeObserving: AnyObject, Sendable {
+    var onLibraryChanged: (@Sendable () -> Void)? { get set }
+    func start()
+    func stop()
+}
+
+public final class PhotoLibraryChangeMonitor: NSObject, PHPhotoLibraryChangeObserver, PhotoLibraryChangeObserving, @unchecked Sendable {
     public var onRecentAssetInserted: (@Sendable (PhotoAssetItem) -> Void)?
+    public var onLibraryChanged: (@Sendable () -> Void)?
     private var isRegistered = false
 
     public override init() {
@@ -24,6 +31,7 @@ public final class PhotoLibraryChangeMonitor: NSObject, PHPhotoLibraryChangeObse
     }
 
     public func photoLibraryDidChange(_ changeInstance: PHChange) {
+        onLibraryChanged?()
         let opts = PHFetchOptions()
         opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         opts.fetchLimit = 1

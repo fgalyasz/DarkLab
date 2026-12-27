@@ -1,10 +1,12 @@
 import AppKit
+import DarkLabCore
 import SwiftUI
 
 public struct StudioRootView: View {
     @Bindable var vm: StudioViewModel
     @Bindable var updateVM: UpdateViewModel
     @Bindable var tetherVM: TetherViewModel
+    @State private var filmstripDragStartHeight: Double?
 
     public init(vm: StudioViewModel, updateVM: UpdateViewModel, tetherVM: TetherViewModel = TetherViewModel()) {
         self.vm = vm
@@ -97,6 +99,17 @@ public struct StudioRootView: View {
         .sheet(isPresented: $vm.showModelPacksSheet) { ModelPacksSheet() }
         .sheet(isPresented: $vm.showSaveOptionsSheet) { SaveOptionsSheet(vm: vm) }
         .sheet(isPresented: $updateVM.showUpdateSheet) { UpdateSheet(updateVM: updateVM) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await vm.refreshActiveApplePhotosSource() }
+        }
+        .task(id: vm.activeSource) {
+            guard case .applePhotos = vm.activeSource else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                guard !Task.isCancelled, !vm.isBusy else { continue }
+                await vm.refreshActiveApplePhotosSource()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in
             vm.flushPendingHistory()
         }
@@ -141,7 +154,7 @@ public struct StudioRootView: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
-                Divider()
+                filmstripResizeHandle
                 developFilmstrip
             }
             Divider()
@@ -149,8 +162,37 @@ public struct StudioRootView: View {
         }
     }
 
+    private var filmstripResizeHandle: some View {
+        ZStack {
+            Color(red: 0.12, green: 0.12, blue: 0.14)
+            Rectangle().fill(Color.white.opacity(0.10)).frame(height: 1)
+            Capsule()
+                .fill(Color.white.opacity(0.32))
+                .frame(width: 36, height: 3)
+        }
+        .frame(height: 8)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { value in
+                    let base = filmstripDragStartHeight ?? vm.developFilmstripHeight
+                    if filmstripDragStartHeight == nil { filmstripDragStartHeight = base }
+                    vm.setDevelopFilmstripHeight(base - Double(value.translation.height))
+                }
+                .onEnded { _ in filmstripDragStartHeight = nil }
+        )
+        .onTapGesture(count: 2) {
+            vm.resetDevelopFilmstripHeight()
+        }
+        .help("Drag to resize filmstrip (double-click to reset)")
+    }
+
     private var developFilmstrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let thumbSize = DevelopFilmstripMath.thumbnailSize(forPanelHeight: vm.developFilmstripHeight)
+        return ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 8) {
                 ForEach(vm.assets) { asset in
                     let isActive = asset.id == vm.activeAssetId
@@ -166,7 +208,7 @@ public struct StudioRootView: View {
                                 Color.white.opacity(0.08)
                             }
                         }
-                        .frame(width: 68, height: 48)
+                        .frame(width: thumbSize.width, height: thumbSize.height)
                         .clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                         .overlay(
@@ -183,7 +225,7 @@ public struct StudioRootView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
-        .frame(height: 66)
+        .frame(height: vm.developFilmstripHeight)
         .background(Color(red: 0.10, green: 0.10, blue: 0.12))
     }
 }

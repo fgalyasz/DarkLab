@@ -88,6 +88,7 @@ public struct EditHistoryStack: Codable, Equatable, Sendable {
     }
 
     public var current: EditRecipe { entries[cursor].recipe }
+    public var activeEntryId: UUID { entries[cursor].id }
     public var canUndo: Bool { cursor > 0 }
     public var canRedo: Bool { cursor < entries.count - 1 }
 

@@ -775,4 +775,34 @@ final class DarkLabCoreTests: XCTestCase {
         XCTAssertGreaterThan(curves.green[120], curves.blue[120])
         XCTAssertEqual(curves.overlap[120], curves.blue[120], accuracy: 1e-6)
     }
+
+    func testLibraryGridAndDevelopFilmstripLayoutMathAndActiveEntryId() {
+        XCTAssertEqual(LibraryGridLayoutMath.defaultColumnsPerRow(screenLogicalWidth: 1728), 5)
+        XCTAssertEqual(LibraryGridLayoutMath.defaultColumnsPerRow(screenLogicalWidth: 1920), 5)
+        XCTAssertEqual(LibraryGridLayoutMath.defaultColumnsPerRow(screenLogicalWidth: 2560), 10)
+        XCTAssertEqual(LibraryGridLayoutMath.defaultColumnsPerRow(screenLogicalWidth: 5120), 10)
+        XCTAssertEqual(LibraryGridLayoutMath.clampColumns(0), 2)
+        XCTAssertEqual(LibraryGridLayoutMath.clampColumns(20), 12)
+        XCTAssertEqual(LibraryGridLayoutMath.columns(forSliderValue: LibraryGridLayoutMath.sliderValue(forColumns: 5)), 5)
+        XCTAssertEqual(LibraryGridLayoutMath.columns(forSliderValue: LibraryGridLayoutMath.sliderValue(forColumns: 10)), 10)
+        XCTAssertGreaterThan(LibraryGridLayoutMath.thumbnailHeight(containerWidth: 1200, columns: 5), LibraryGridLayoutMath.thumbnailHeight(containerWidth: 1200, columns: 10))
+
+        XCTAssertEqual(DevelopFilmstripMath.clampHeight(10), 56)
+        XCTAssertEqual(DevelopFilmstripMath.clampHeight(400), 240)
+        let thumb = DevelopFilmstripMath.thumbnailSize(forPanelHeight: 130)
+        XCTAssertEqual(thumb.height, 112, accuracy: 0.1)
+        XCTAssertEqual(thumb.width / thumb.height, 4.0 / 3.0, accuracy: 0.05)
+
+        var stack = EditHistoryStack(initial: .identity, label: "Original")
+        let id0 = stack.activeEntryId
+        var r = EditRecipe.identity
+        r.tone.exposure = 0.5
+        stack.push(r, label: "Exposure")
+        let id1 = stack.activeEntryId
+        XCTAssertNotEqual(id0, id1)
+        _ = stack.undo()
+        XCTAssertEqual(stack.activeEntryId, id0)
+        _ = stack.redo()
+        XCTAssertEqual(stack.activeEntryId, id1)
+    }
 }
